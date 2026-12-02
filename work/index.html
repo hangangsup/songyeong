@@ -194,7 +194,7 @@ async function boot(em){
   }else{
     const key=em.split('-')[2]; ME={key};
     tab='me'; $('tabs').innerHTML='';
-    const me=await D.me(key).get(); if(!me.exists||me.data().mustChange!==false) openPwChange(true);
+    // 첫 로그인 비밀번호 변경 강제 없음 (원하면 위의 「비밀번호 변경」으로 바꿀 수 있음)
     // 신청중이거나 확정된 가장 가까운 달
     const qs=await D.months().get(); const ms=qs.docs.map(d=>({ym:d.id,...d.data()})).filter(m=>m.status&&m.status!=='준비').sort((a,b)=>a.ym<b.ym?-1:1);
     const open=ms.filter(m=>m.status==='신청중'); curYm=(open[0]||ms[ms.length-1]||{ym:ymOf(new Date())<START_YM?START_YM:ymOf(new Date())}).ym;
@@ -419,7 +419,7 @@ function defaultTeams(){const t={};for(const s of activeStaff())if(s.team)t[s.si
 // ---------- 관리자: 직원·계정 ----------
 function renderStaff(){
   let h=`<div class="card"><h3>직원 ${activeStaff().length}명</h3>
-  <p class="hint" style="margin-top:0">직원은 <b>이름 + 비밀번호</b>로 로그인합니다. 처음 비밀번호는 <b>생일 4자리(MMDD)</b>이고, 첫 로그인 때 새 비밀번호로 바꾸게 됩니다.<br>
+  <p class="hint" style="margin-top:0">직원은 <b>이름 + 비밀번호</b>로 로그인합니다. 비밀번호는 <b>생일 4자리(MMDD)</b>입니다. 직원이 원하면 위쪽 「비밀번호 변경」으로 바꿀 수 있습니다.<br>
   생일은 계정을 만들 때만 쓰고 저장하지 않습니다. 비밀번호를 잊으면 생일 4자리를 넣고 <b>초기화</b>를 누르세요.</p>
   <div style="overflow:auto"><table class="stf"><tr><th>이름</th><th>직종</th><th>성별</th><th>기본 팀</th><th>계정</th><th>생일 4자리</th><th></th><th></th></tr>`;
   for(const s of STAFF){h+=`<tr style="${s.active===false?'opacity:.45':''}"><td><b>${esc(s.name)}</b></td>
@@ -468,7 +468,7 @@ function bindStaff(){
     await saveList(l=>l.push({sid,name,role:$('nRole').value,sex:$('nSex').value,team:'',active:true,ver:0}));toast(`${name} 추가`)};
   document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=async()=>{const sid=b.dataset.mk,bd=(document.querySelector(`[data-bd="${sid}"]`).value||'').trim();
     if(!/^\d{4}$/.test(bd))return toast('생일 4자리(MMDD)를 넣어 주세요');
-    b.disabled=true;try{await makeAccount(sid,bd);toast('계정을 만들었습니다. 처음 비밀번호는 생일 4자리입니다')}catch(e){toast('실패: '+(e.message||e.code))}b.disabled=false});
+    b.disabled=true;try{await makeAccount(sid,bd);toast('계정을 만들었습니다. 비밀번호는 생일 4자리입니다')}catch(e){toast('실패: '+(e.message||e.code))}b.disabled=false});
 }
 // 관리자 로그인을 유지한 채 직원 계정 만들기 (보조 앱 사용). 초기화는 새 계정(다음 버전)을 만들어 바꿔 끼움
 async function makeAccount(sid,bd){
