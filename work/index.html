@@ -95,6 +95,8 @@ table.gt{border-collapse:collapse;font-size:12px;white-space:nowrap}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal .card{max-width:420px;width:100%}
 @media(max-width:700px){main{padding:10px}.dc{min-height:62px;padding:4px}.dc .sl{display:none}.kpi b{font-size:22px}header h1{font-size:15px}}
+html.embed header{position:static;background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}html.embed header h1,html.embed #out,html.embed #pwBtn,html.embed .who{display:none}
+html.embed nav.tabs button{color:var(--ink)}html.embed nav.tabs button.on{background:var(--g2);color:var(--g)}
 @media print{@page{size:A4 landscape;margin:6mm} header,.noprint,#toast{display:none!important} body{background:#fff} .gw{max-height:none;overflow:visible;border:0} .gt{font-size:8.5px} .gt th,.gt td{min-width:0;height:18px} main{padding:0}}
 </style>
 </head>
@@ -122,6 +124,8 @@ table.gt{border-collapse:collapse;font-size:12px;white-space:nowrap}
 const CENTER_KEY='hangang', CENTER_NAME='한강숲데이케어센터', ADMIN_ID='supdc0301';
 const DOMAIN=window.LOGIN_EMAIL_DOMAIN||'hangangsup.app';
 const DOW=['일','월','화','수','목','금','토'];
+const EMBED=/[?&]embed=1/.test(location.search), START_YM='2027-01'; // 2027년 1월부터 사용
+if(EMBED) document.documentElement.classList.add('embed');
 // 공휴일 (월~금 빨간날은 기준 근무일수에서 빠지지만 센터는 운영). 관리자가 월 설정에서 고칠 수 있습니다.
 const KR_HOL={
  '2026':['2026-01-01','2026-02-16','2026-02-17','2026-02-18','2026-03-02','2026-05-05','2026-05-25','2026-06-03','2026-08-17','2026-09-24','2026-09-25','2026-09-28','2026-10-05','2026-10-09','2026-12-25'],
@@ -173,7 +177,7 @@ $('out').onclick=async()=>{await auth.signOut();location.reload()};
 auth.onAuthStateChanged(async u=>{
   if(!u){$('login').classList.remove('hide');$('app').classList.add('hide');return}
   const em=u.email||''; IS_ADMIN=em===`${ADMIN_ID}@${DOMAIN}`;
-  if(!IS_ADMIN&&!em.startsWith(`w-${CENTER_KEY}-`)){await auth.signOut();$('lerr').textContent='이 센터 계정이 아닙니다';return}
+  if(!IS_ADMIN&&!em.startsWith(`w-${CENTER_KEY}-`)){if(EMBED){$('login').classList.add('hide');$('app').classList.remove('hide');$('view').innerHTML='<div class="card">근무관리는 한강숲 관리자 계정에서만 쓸 수 있습니다.</div>';return}await auth.signOut();$('lerr').textContent='이 센터 계정이 아닙니다';return}
   $('login').classList.add('hide');$('app').classList.remove('hide');
   try{await boot(em)}catch(e){console.error(e);$('view').innerHTML=`<div class="card">불러오기 실패: ${esc(e.message||e)}<br><span class="hint">관리자에게 문의해 주세요.</span></div>`}
 });
@@ -184,7 +188,7 @@ async function boot(em){
   if(IS_ADMIN){
     $('ttl').textContent='근무관리 · 관리자'; $('who').textContent='관리자'; $('pwBtn').classList.add('hide');
     const s=await D.staff().get(); if(!s.exists) await D.staff().set({staff:await seedStaff()});
-    curYm=ymOf(new Date(Date.now()+20*864e5)); tab='grid';
+    {const n=ymOf(new Date(Date.now()+20*864e5)); curYm=n<START_YM?START_YM:n;} tab='grid';
     $('tabs').innerHTML=[['grid','통합 근무표'],['month','월 설정'],['staff','직원·계정']].map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
     $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
   }else{
@@ -193,7 +197,7 @@ async function boot(em){
     const me=await D.me(key).get(); if(!me.exists||me.data().mustChange!==false) openPwChange(true);
     // 신청중이거나 확정된 가장 가까운 달
     const qs=await D.months().get(); const ms=qs.docs.map(d=>({ym:d.id,...d.data()})).filter(m=>m.status&&m.status!=='준비').sort((a,b)=>a.ym<b.ym?-1:1);
-    const open=ms.filter(m=>m.status==='신청중'); curYm=(open[0]||ms[ms.length-1]||{ym:ymOf(new Date())}).ym;
+    const open=ms.filter(m=>m.status==='신청중'); curYm=(open[0]||ms[ms.length-1]||{ym:ymOf(new Date())<START_YM?START_YM:ymOf(new Date())}).ym;
   }
   watchMonth();
   $('pwBtn').onclick=()=>openPwChange(false);
@@ -253,13 +257,15 @@ function renderMe(){
   const s=meStaff(); if(!s) return `<div class="card">직원 정보를 찾지 못했습니다. 관리자에게 문의해 주세요.</div>`;
   $('who').textContent=`${s.name} · ${s.role}${s.role==='요양보호사'&&teamOf(s,MON)?' · '+(teamOf(s,MON)==='am'?'오전팀':'오후팀'):''}`;
   if(!MON||MON.status==='준비') return monthBar()+`<div class="card">${+curYm.slice(5)}월 근무 신청이 아직 열리지 않았습니다.</div>`;
-  const info=monthInfo(MON), base=baseFor(s,info,MON), c=countFor(s,MON,info), left=base-c.work, sub=(MON.submitted||{})[s.sid];
+  const info=monthInfo(MON), base=baseFor(s,info,MON), c=countFor(s,MON,info), left=base-c.work, rest=c.work-base, sub=(MON.submitted||{})[s.sid];
   const editable=MON.status==='신청중';
-  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>신청 근무</span></div><div class="kpi ${left===0?'ok':'bad'}"><b>${left>0?'+':''}${left}일</b><span>${left===0?'기준 충족':left>0?'근무가 더 필요':'근무가 많음 → 비번 더'}</span></div></div>`;
+  // 기본은 평일 전부 출근. 남은 휴무 = 기준보다 많이 잡혀 있는 근무일 수 → 그만큼 비번을 골라야 함
+  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄이거나 토요일 근무)'}</span></div></div>`;
   h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>평일 비번 <b>${c.off}일</b> · 토요일 근무 <b>${c.sat}일</b>${c.ann?` · 연차 ${c.ann}일`:''}</span>
     ${editable?`<button class="p" id="submit" ${left!==0?'disabled':''}>${sub?'다시 제출':'신청 완료'}</button>`:`<span class="badge ${STAT[MON.status]}">${MON.status==='확정'?'확정된 근무표':'신청 마감'}</span>`}</div>
     ${sub?`<p class="hint" style="margin:6px 0 0">제출함 (${new Date(sub).toLocaleString('ko-KR')})${editable?' · 마감 전까지 고칠 수 있어요. 고치면 다시 제출해 주세요.':''}</p>`:''}
-    ${editable?`<p class="hint" style="margin:6px 0 0"><b>평일</b>을 누르면 비번 ↔ 근무, <b>토요일</b>을 누르면 근무 ↔ 미배정이 바뀝니다. 비번과 토요일은 <b>선착순</b>이라 자리가 찬 날은 고를 수 없어요.</p>`:''}</div>`;
+    ${editable&&rest>0?`<p style="margin:8px 0 0;font-weight:700;color:var(--red)">휴무를 ${rest}일 더 골라 주세요. 평일을 누르면 비번(휴무)이 됩니다.</p>`:''}
+    ${editable?`<p class="hint" style="margin:6px 0 0">처음엔 평일이 모두 <b>출근</b>으로 잡혀 있어요. <b>평일</b>을 누르면 비번 ↔ 근무, <b>토요일</b>을 누르면 근무 ↔ 미배정이 바뀝니다. 비번과 토요일은 <b>선착순</b>이라 자리가 찬 날은 고를 수 없어요.</p>`:''}</div>`;
   h+=`<div class="card"><div class="cal">${DOW.map((d,i)=>`<div class="h ${i===0?'sun':i===6?'sat':''}">${d}</div>`).join('')}`;
   const first=wd(dstr(curYm,1)); for(let i=0;i<first;i++) h+='<div class="dc empty"></div>';
   const cs=cellsOf(s.sid,MON);
@@ -268,12 +274,12 @@ function renderMe(){
     if(w===0){cls='off sun';st='휴무'}
     else if(w===6){if(v==='S'){cls='s sat';st='근무'}else{cls='off sat';st='미배정'}; const f=satFill(ds,MON),k=catOf(s);
       sl=`${CAT_NAME[k].replace(' 요양보호사','')} ${f[k]}/${SAT_CAP[k]}${satWeek(ds)%2?' · 오전팀':' · 오후팀'}`; if(v!=='S'&&f[k]>=SAT_CAP[k]) cls+=' full'; if(v!=='S') cls=cls.replace('off ','')}
-    else{if(v==='B'){cls='b';st='비번'}else if(v==='Y'){cls='y';st='연차'}else{cls='w';st='근무'}
+    else{if(v==='B'){cls='b';st='비번'}else if(v==='Y'){cls='y';st='연차'}else{cls='w';st='출근'}
       const o=dayOffs(ds,MON),t=teamOf(s,MON); sl=s.role==='요양보호사'&&t?`${t==='am'?'오전':'오후'} ${o[t]}/1 · 전체 ${o.all}/3`:`전체 비번 ${o.all}/3`;
       if(v!=='B'&&canOff(s,ds,MON)) cls+=' full'}
     if(hol) cls+=' hol';
     h+=`<div class="dc ${cls}" data-d="${ds}"><span class="n">${d}</span>${hol?'<span class="hl">공휴일·운영</span>':''}<span class="sl">${sl}</span><span class="st">${st}</span></div>`}
-  h+=`</div><div class="legend"><span><i style="background:#fff;border:1px solid #ccc"></i>근무</span><span><i style="background:#ffecec"></i>비번</span><span><i style="background:#e6eefc"></i>토요일 근무</span><span><i style="background:#fff3df"></i>연차</span><span><i style="background:#f4f4f4"></i>휴무·미배정</span></div></div>`;
+  h+=`</div><div class="legend"><span><i style="background:#fff;border:1px solid #ccc"></i>출근</span><span><i style="background:#ffecec"></i>비번</span><span><i style="background:#e6eefc"></i>토요일 근무</span><span><i style="background:#fff3df"></i>연차</span><span><i style="background:#f4f4f4"></i>휴무·미배정</span></div></div>`;
   if(MON.status==='확정') h+=`<div class="card"><h3>전체 확정 근무표</h3>${gridTable(false)}</div>`;
   return h;
 }
