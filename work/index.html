@@ -82,7 +82,7 @@ table.gt{border-collapse:collapse;font-size:12px;white-space:nowrap}
 .gt td.cw{color:#7a8a80}.gt td.cb{background:#ffe1e1;color:var(--red);font-weight:700}.gt td.cy{background:#fff0d6;color:var(--warn);font-weight:700}
 .gt td.cs{background:#dfe9fb;color:var(--blue);font-weight:700}.gt td.cx{color:#bbb;background:#fafafa}
 .gt td.cnt{font-weight:700}.gt td.bad{color:var(--red)}.gt td.ok{color:var(--g)}
-.gt tfoot td{font-size:11px;background:#fafbfa;position:sticky;bottom:0}
+.gt tfoot td{font-size:11px;background:#fafbfa}
 .gt td.warn{background:#ffe9c2!important;color:#8a5200;font-weight:700}
 .warns{font-size:13px;line-height:1.7}.warns li{color:#8a5200}
 .stf{width:100%;border-collapse:collapse;font-size:14px}
@@ -133,7 +133,6 @@ const KR_HOL={
 // 비번(평일 쉬는 날) 선착순 제한
 const LIM={am:1,pm:1,care:2,all:3};
 // 토요일 직군별 정원 (선착순)
-const SAT_CAP={careF:2,careM:1,nurse:1,admin:1,cook:1,driver:1};
 const CAT_NAME={careF:'여자 요양보호사',careM:'남자 요양보호사',nurse:'간호·재활',admin:'행정',cook:'조리',driver:'운전'};
 const ROLES=['시설장','사회복지사','사무원','물리치료사','간호조무사','요양보호사','조리원','운전원'];
 const SEED=[['최연우','시설장','여'],['강병곤','사회복지사','남'],['엄세연','사회복지사','여'],['조원하','사무원','여'],['김명현','물리치료사','남'],['장원순','간호조무사','여'],
@@ -222,21 +221,41 @@ function countFor(s,m,info){let c=0,b=0,y=0,sat=0;const cs=cellsOf(s.sid,m);
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),v=cs[ds]||'';
     if(w>=1&&w<=5){if(v==='B')b++;else{c++;if(v==='Y')y++}}else if(w===6&&v==='S'){c++;sat++}}
   return {work:c,off:b,ann:y,sat}}
-function dayOffs(ds,m){const r={am:0,pm:0,care:0,all:0,names:[]};
-  for(const s of activeStaff()){const v=cellsOf(s.sid,m)[ds];if(v!=='B')continue;r.all++;r.names.push(s.name);
-    if(s.role==='요양보호사'){r.care++;const t=teamOf(s,m);if(t==='am')r.am++;if(t==='pm')r.pm++}}
+// ---------- 팀 · 규칙 ----------
+const GROUP_MEMBERS={admin:['최연우','강병곤','엄세연','조원하'],cook:['김인자','강후남'],nurse:['김명현','장원순']};
+const GROUP_LABEL={caream:'요양팀 · 오전',carepm:'요양팀 · 오후',care:'요양팀 · 팀 미정',admin:'행정팀',cook:'조리팀',nurse:'간호팀',driver:'운전'};
+const GROUP_ORDER=['caream','carepm','care','admin','cook','nurse','driver'];
+function groupOf(s){if(s.role==='요양보호사')return 'care';for(const g in GROUP_MEMBERS)if(GROUP_MEMBERS[g].includes(s.name))return g;
+  if(s.role==='조리원')return 'cook';if(['간호조무사','물리치료사'].includes(s.role))return 'nurse';if(s.role==='운전원')return 'driver';return 'admin'}
+function rowGroup(s,m){const g=groupOf(s);if(g!=='care')return g;const t=teamOf(s,m);return t?'care'+t:'care'}
+// 토요일 로테이션 (A→B→C→D 순서, 2027-01-02 첫 토요일이 A팀)
+const SAT_ROT=[['A',['최연우','장원순','박종주','김효남','이수진','강후남']],['B',['조원하','장원순','김효남','현옥례','김지훈','김인자']],
+  ['C',['강병곤','김명현','김지훈','배지현','전옥경','강후남']],['D',['강병곤','김명현','현옥례','노대호','전옥경','김인자']]];
+const ROT_ANCHOR='2027-01-02';
+function rotOf(ds){const n=Math.round((new Date(ds+'T00:00:00')-new Date(ROT_ANCHOR+'T00:00:00'))/(7*864e5));return SAT_ROT[((n%4)+4)%4]}
+function rotationCells(ym,m){const cells=JSON.parse(JSON.stringify((m&&m.cells)||{}));const nd=daysIn(ym);
+  for(let d=1;d<=nd;d++){const ds=dstr(ym,d);if(wd(ds)!==6)continue;const [,names]=rotOf(ds);
+    for(const st of activeStaff()){cells[st.sid]=cells[st.sid]||{};if(names.includes(st.name))cells[st.sid][ds]='S';else delete cells[st.sid][ds]}}
+  return cells}
+function isAbsent(s,ds,m){const v=cellsOf(s.sid,m)[ds]||'',w=wd(ds);if(w===0)return true;if(w===6)return v!=='S';return v==='B'||v==='Y'}
+function dayStat(ds,m){const r={am:0,pm:0,careY:0,adminAbs:0,adminIn:0,cookIn:0,nurseIn:0,offs:[]};
+  for(const s of activeStaff()){const g=groupOf(s),v=cellsOf(s.sid,m)[ds]||'',ab=isAbsent(s,ds,m);
+    if(ab&&wd(ds)!==6&&wd(ds)!==0) r.offs.push(s.name+(v==='Y'?'(연차)':''));
+    if(g==='care'){if(v==='B'){const t=teamOf(s,m);if(t)r[t]++}if(v==='Y')r.careY++}
+    if(g==='admin'){if(ab)r.adminAbs++;else r.adminIn++}
+    if(g==='cook'&&!ab)r.cookIn++; if(g==='nurse'&&!ab)r.nurseIn++}
   return r}
-function satFill(ds,m){const r={careF:0,careM:0,nurse:0,admin:0,cook:0,driver:0,names:[]};
-  for(const s of activeStaff()){if(cellsOf(s.sid,m)[ds]==='S'){r[catOf(s)]++;r.names.push(s.name)}}return r}
-function satWeek(ds){return Math.ceil(+ds.slice(8)/7)} // 몇 번째 토요일
-
-// 비번 가능 여부 (선착순)
-function canOff(s,ds,m){const o=dayOffs(ds,m);
-  if(o.all>=LIM.all)return `전체 비번 ${LIM.all}명이 이미 찼어요`;
-  if(s.role==='요양보호사'){if(o.care>=LIM.care)return `요양보호사 비번 ${LIM.care}명이 이미 찼어요`;
-    const t=teamOf(s,m);if(t&&o[t]>=LIM[t])return `${t==='am'?'오전':'오후'}팀 비번 ${LIM[t]}명이 이미 찼어요`}
+// 휴무(B)·연차(Y) 신청 가능 여부 — 선착순
+function canSet(s,ds,m,code){
+  const g=groupOf(s), others=activeStaff().filter(x=>x.sid!==s.sid&&groupOf(x)===g), cell=x=>cellsOf(x.sid,m)[ds]||'';
+  if(g==='care'){
+    if(code==='B'){const t=teamOf(s,m);if(!t)return '요양팀(오전/오후)이 정해지지 않았어요. 관리자에게 문의하세요';
+      if(others.some(x=>teamOf(x,m)===t&&cell(x)==='B'))return `${t==='am'?'오전':'오후'} 요양팀 휴무 1명이 이미 찼어요`}
+    if(code==='Y'&&others.some(x=>cell(x)==='Y'))return '요양팀 연차는 하루 1명만 가능해요 (이미 찼어요)';
+    return ''}
+  if(g==='admin'&&others.some(x=>isAbsent(x,ds,m)))return '행정팀은 하루 1명만 쉴 수 있어요 (이미 찼어요)';
+  if((g==='cook'||g==='nurse')&&!others.some(x=>!isAbsent(x,ds,m)))return `${GROUP_LABEL[g]}은 최소 1명이 출근해야 해요`;
   return ''}
-function canSat(s,ds,m){const f=satFill(ds,m),c=catOf(s);if(f[c]>=SAT_CAP[c])return `${CAT_NAME[c]} 토요일 정원(${SAT_CAP[c]}명)이 이미 찼어요`;return ''}
 
 // =============== 화면 ===============
 function render(){
@@ -255,31 +274,31 @@ function bindMonthBar(){document.querySelectorAll('[data-ym]').forEach(b=>b.oncl
 // ---------- 직원 화면 ----------
 function renderMe(){
   const s=meStaff(); if(!s) return `<div class="card">직원 정보를 찾지 못했습니다. 관리자에게 문의해 주세요.</div>`;
-  $('who').textContent=`${s.name} · ${s.role}${s.role==='요양보호사'&&teamOf(s,MON)?' · '+(teamOf(s,MON)==='am'?'오전팀':'오후팀'):''}`;
+  const g=groupOf(s);
+  $('who').textContent=`${s.name} · ${g==='care'?(teamOf(s,MON)==='am'?'요양팀 오전':teamOf(s,MON)==='pm'?'요양팀 오후':'요양팀'):GROUP_LABEL[g]}`;
   if(!MON||MON.status==='준비') return monthBar()+`<div class="card">${+curYm.slice(5)}월 근무 신청이 아직 열리지 않았습니다.</div>`;
-  const info=monthInfo(MON), base=baseFor(s,info,MON), c=countFor(s,MON,info), left=base-c.work, rest=c.work-base, sub=(MON.submitted||{})[s.sid];
+  const info=monthInfo(MON), base=baseFor(s,info,MON), c=countFor(s,MON,info), rest=c.work-base, sub=(MON.submitted||{})[s.sid];
   const editable=MON.status==='신청중';
-  // 기본은 평일 전부 출근. 남은 휴무 = 기준보다 많이 잡혀 있는 근무일 수 → 그만큼 비번을 골라야 함
-  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄이거나 토요일 근무)'}</span></div></div>`;
-  h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>평일 비번 <b>${c.off}일</b> · 토요일 근무 <b>${c.sat}일</b>${c.ann?` · 연차 ${c.ann}일`:''}</span>
-    ${editable?`<button class="p" id="submit" ${left!==0?'disabled':''}>${sub?'다시 제출':'신청 완료'}</button>`:`<span class="badge ${STAT[MON.status]}">${MON.status==='확정'?'확정된 근무표':'신청 마감'}</span>`}</div>
+  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄여 주세요)'}</span></div></div>`;
+  h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>휴무 <b>${c.off}일</b> · 연차 <b>${c.ann}일</b> · 토요일 근무 <b>${c.sat}일</b></span>
+    ${editable?`<button class="p" id="submit" ${rest!==0?'disabled':''}>${sub?'다시 제출':'신청 완료'}</button>`:`<span class="badge ${STAT[MON.status]}">${MON.status==='확정'?'확정된 근무표':'신청 마감'}</span>`}</div>
     ${sub?`<p class="hint" style="margin:6px 0 0">제출함 (${new Date(sub).toLocaleString('ko-KR')})${editable?' · 마감 전까지 고칠 수 있어요. 고치면 다시 제출해 주세요.':''}</p>`:''}
-    ${editable&&rest>0?`<p style="margin:8px 0 0;font-weight:700;color:var(--red)">휴무를 ${rest}일 더 골라 주세요. 평일을 누르면 비번(휴무)이 됩니다.</p>`:''}
-    ${editable?`<p class="hint" style="margin:6px 0 0">처음엔 평일이 모두 <b>출근</b>으로 잡혀 있어요. <b>평일</b>을 누르면 비번 ↔ 근무, <b>토요일</b>을 누르면 근무 ↔ 미배정이 바뀝니다. 비번과 토요일은 <b>선착순</b>이라 자리가 찬 날은 고를 수 없어요.</p>`:''}</div>`;
+    ${editable&&rest>0?`<p style="margin:8px 0 0;font-weight:700;color:var(--red)">휴무를 ${rest}일 더 골라 주세요.</p>`:''}
+    ${editable?`<p class="hint" style="margin:6px 0 0">평일은 모두 <b>출근</b>으로 잡혀 있어요. 날짜를 누르고 <b>휴무</b> 또는 <b>연차</b>를 고르세요. 팀별 인원이 찬 날은 <b>선착순</b>으로 막힙니다. 토요일은 A·B·C·D팀 순서로 정해져 있어요.</p>`:''}</div>`;
   h+=`<div class="card"><div class="cal">${DOW.map((d,i)=>`<div class="h ${i===0?'sun':i===6?'sat':''}">${d}</div>`).join('')}`;
   const first=wd(dstr(curYm,1)); for(let i=0;i<first;i++) h+='<div class="dc empty"></div>';
   const cs=cellsOf(s.sid,MON);
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),v=cs[ds]||'',hol=info.hol.has(ds);
     let cls='',st='',sl='';
     if(w===0){cls='off sun';st='휴무'}
-    else if(w===6){if(v==='S'){cls='s sat';st='근무'}else{cls='off sat';st='미배정'}; const f=satFill(ds,MON),k=catOf(s);
-      sl=`${CAT_NAME[k].replace(' 요양보호사','')} ${f[k]}/${SAT_CAP[k]}${satWeek(ds)%2?' · 오전팀':' · 오후팀'}`; if(v!=='S'&&f[k]>=SAT_CAP[k]) cls+=' full'; if(v!=='S') cls=cls.replace('off ','')}
-    else{if(v==='B'){cls='b';st='비번'}else if(v==='Y'){cls='y';st='연차'}else{cls='w';st='출근'}
-      const o=dayOffs(ds,MON),t=teamOf(s,MON); sl=s.role==='요양보호사'&&t?`${t==='am'?'오전':'오후'} ${o[t]}/1 · 전체 ${o.all}/3`:`전체 비번 ${o.all}/3`;
-      if(v!=='B'&&canOff(s,ds,MON)) cls+=' full'}
+    else if(w===6){const [L]=rotOf(ds);sl=`토요일 ${L}팀`;if(v==='S'){cls='s sat';st='출근'}else{cls='off sat';st='휴무'}}
+    else{if(v==='B'){cls='b';st='휴무'}else if(v==='Y'){cls='y';st='연차'}else{cls='w';st='출근'}
+      const o=dayStat(ds,MON),t=teamOf(s,MON);
+      sl=g==='care'?`${t==='pm'?'오후':'오전'} 휴무 ${t?o[t]:0}/1 · 연차 ${o.careY}/1`:g==='admin'?`행정 휴무 ${o.adminAbs}/1`:g==='cook'?`조리 출근 ${o.cookIn}명`:g==='nurse'?`간호 출근 ${o.nurseIn}명`:'';
+      if(v===''&&canSet(s,ds,MON,'B')&&canSet(s,ds,MON,'Y')) cls+=' full'}
     if(hol) cls+=' hol';
     h+=`<div class="dc ${cls}" data-d="${ds}"><span class="n">${d}</span>${hol?'<span class="hl">공휴일·운영</span>':''}<span class="sl">${sl}</span><span class="st">${st}</span></div>`}
-  h+=`</div><div class="legend"><span><i style="background:#fff;border:1px solid #ccc"></i>출근</span><span><i style="background:#ffecec"></i>비번</span><span><i style="background:#e6eefc"></i>토요일 근무</span><span><i style="background:#fff3df"></i>연차</span><span><i style="background:#f4f4f4"></i>휴무·미배정</span></div></div>`;
+  h+=`</div><div class="legend"><span><i style="background:#fff;border:1px solid #ccc"></i>출근</span><span><i style="background:#ffecec"></i>휴무</span><span><i style="background:#fff3df"></i>연차</span><span><i style="background:#e6eefc"></i>토요일 출근</span><span><i style="background:#f4f4f4"></i>쉬는 날</span></div></div>`;
   if(MON.status==='확정') h+=`<div class="card"><h3>전체 확정 근무표</h3>${gridTable(false)}</div>`;
   return h;
 }
@@ -288,18 +307,32 @@ function bindMe(){
   const s=meStaff(); if(!s||!MON) return;
   const sb=$('submit'); if(sb) sb.onclick=async()=>{await D.mon(curYm).update({[`submitted.${s.sid}`]:new Date().toISOString()});toast('근무 신청을 제출했습니다')};
   if(MON.status!=='신청중') return;
-  document.querySelectorAll('.dc[data-d]').forEach(el=>el.onclick=()=>toggleMine(el.dataset.d));
+  document.querySelectorAll('.dc[data-d]').forEach(el=>el.onclick=()=>{const ds=el.dataset.d,w=wd(ds);
+    if(w===0) return; if(w===6) return toast('토요일은 로테이션으로 정해져 있어요. 바꾸려면 관리자에게 말씀해 주세요');
+    pickDay(ds)});
+}
+function pickDay(ds){
+  const s=meStaff(), v=cellsOf(s.sid,MON)[ds]||'', m=document.createElement('div'); m.className='modal';
+  const why={B:canSet(s,ds,MON,'B'),Y:canSet(s,ds,MON,'Y')};
+  m.innerHTML=`<div class="card"><h3>${+ds.slice(5,7)}월 ${+ds.slice(8)}일 (${DOW[wd(ds)]})</h3>
+    <div style="display:grid;gap:8px">
+      <button data-c="" class="${v===''?'p':''}" style="padding:12px">출근</button>
+      <button data-c="B" class="${v==='B'?'p':''}" style="padding:12px" ${v!=='B'&&why.B?'disabled':''}>휴무${v!=='B'&&why.B?` — ${esc(why.B)}`:''}</button>
+      <button data-c="Y" class="${v==='Y'?'p':''}" style="padding:12px" ${v!=='Y'&&why.Y?'disabled':''}>연차${v!=='Y'&&why.Y?` — ${esc(why.Y)}`:''}</button>
+      <button data-x style="padding:10px">닫기</button></div></div>`;
+  document.body.appendChild(m);
+  m.onclick=e=>{if(e.target===m)m.remove()}; m.querySelector('[data-x]').onclick=()=>m.remove();
+  m.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{m.remove();await setMine(ds,b.dataset.c)});
 }
 // 선착순: 트랜잭션 안에서 최신 상태로 다시 확인 후 저장
-async function toggleMine(ds){
-  const s=meStaff(), w=wd(ds); if(w===0) return;
+async function setMine(ds,code){
+  const s=meStaff();
   try{
     const msg=await fs.runTransaction(async tx=>{
       const snap=await tx.get(D.mon(curYm)); const m=snap.data(); if(!m||m.status!=='신청중') return '신청 기간이 아닙니다';
-      const cur=cellsOf(s.sid,m)[ds]||''; let nv=cur;
-      if(w===6){if(cur==='S')nv='';else{const why=canSat(s,ds,m);if(why)return why;nv='S'}}
-      else{if(cur==='Y')return '연차는 관리자에게 변경을 요청하세요';if(cur==='B')nv='';else{const why=canOff(s,ds,m);if(why)return why;nv='B'}}
-      const up={[`cells.${s.sid}.${ds}`]:nv?nv:firebase.firestore.FieldValue.delete()};
+      const cur=cellsOf(s.sid,m)[ds]||''; if(cur===code) return '';
+      if(code){const why=canSet(s,ds,m,code);if(why)return why}
+      const up={[`cells.${s.sid}.${ds}`]:code?code:firebase.firestore.FieldValue.delete()};
       if((m.submitted||{})[s.sid]) up[`submitted.${s.sid}`]=firebase.firestore.FieldValue.delete();
       tx.update(D.mon(curYm),up); return '';
     });
@@ -307,38 +340,35 @@ async function toggleMine(ds){
   }catch(e){toast('저장 실패: 다시 눌러 주세요')}
 }
 
-// ---------- 관리자: 통합 근무표 ----------
+// ---------- 관리자: 통합 근무표 (팀별로 묶어서) ----------
+function dayWarn(ds,m){const w=wd(ds),o=dayStat(ds,m),out=[];if(w===0)return out;
+  if(w===6){if(o.adminIn<1)out.push('행정 출근 없음');if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
+  if(o.am>1)out.push(`오전 요양 휴무 ${o.am}명`);if(o.pm>1)out.push(`오후 요양 휴무 ${o.pm}명`);if(o.careY>1)out.push(`요양 연차 ${o.careY}명`);
+  if(o.adminAbs>1)out.push(`행정 휴무 ${o.adminAbs}명`);if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
 function gridTable(admin){
-  const info=monthInfo(MON); const ss=activeStaff().slice().sort((a,b)=>ROLES.indexOf(a.role)-ROLES.indexOf(b.role)||(teamOf(a,MON)||'z').localeCompare(teamOf(b,MON)||'z'));
-  let h=`<div class="gw"><table class="gt"><thead><tr><th class="nm">이름</th><th>팀</th>`;
+  const info=monthInfo(MON); const cols=info.nd+8;
+  let h=`<div class="gw"><table class="gt"><thead><tr><th class="nm">이름</th><th>직종</th>`;
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);h+=`<th class="${w===0?'sun':w===6?'sat':''} ${info.hol.has(ds)?'hol':''}">${d}</th>`}
-  h+=`<th>기준</th><th>신청</th><th>비번</th><th>토</th><th>연차</th><th>제출</th></tr><tr><th class="nm"></th><th></th>`;
-  for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);h+=`<th class="${w===0?'sun':w===6?'sat':''}">${DOW[w]}</th>`}
+  h+=`<th>기준</th><th>신청</th><th>휴무</th><th>토</th><th>연차</th><th>제출</th></tr><tr><th class="nm"></th><th></th>`;
+  for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);h+=`<th class="${w===0?'sun':w===6?'sat':''}">${w===6?rotOf(ds)[0]:DOW[w]}</th>`}
   h+=`<th></th><th></th><th></th><th></th><th></th><th></th></tr></thead><tbody>`;
-  for(const s of ss){const cs=cellsOf(s.sid,MON),c=countFor(s,MON,info),base=baseFor(s,info,MON),t=teamOf(s,MON);
-    h+=`<tr><td class="nm">${esc(s.name)}</td><td style="font-size:11px">${s.role==='요양보호사'?(t==='am'?'오전':t==='pm'?'오후':'?'):esc(s.role.slice(0,2))}</td>`;
-    for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),v=cs[ds]||'';
-      let cls,tx; if(w===0){cls='cx';tx=''}else if(w===6){cls=v==='S'?'cs':'cx';tx=v==='S'?'근':'-'}else{cls=v==='B'?'cb':v==='Y'?'cy':'cw';tx=v==='B'?'비':v==='Y'?'연':'근'}
-      h+=`<td class="${cls} ${admin&&w!==0?'c':''}" data-s="${s.sid}" data-d="${ds}">${tx}</td>`}
-    h+=`<td>${base}</td><td class="cnt ${c.work===base?'ok':'bad'}">${c.work}</td><td>${c.off}</td><td>${c.sat}</td><td>${c.ann||''}</td><td>${(MON.submitted||{})[s.sid]?'✔':'<span style="color:#c00">미</span>'}</td></tr>`}
-  h+=`</tbody><tfoot><tr><td class="nm">비번/토</td><td></td>`;
-  for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);
-    if(w===0){h+='<td></td>';continue}
-    if(w===6){const f=satFill(ds,MON),bad=Object.keys(SAT_CAP).filter(k=>k!=='driver'&&f[k]<SAT_CAP[k]);h+=`<td class="${bad.length?'warn':''}" title="${bad.map(k=>CAT_NAME[k]+' 부족').join(', ')}">${f.names.length}</td>`}
-    else{const o=dayOffs(ds,MON),bad=o.am>LIM.am||o.pm>LIM.pm||o.care>LIM.care||o.all>LIM.all;h+=`<td class="${bad?'warn':''}" title="${o.names.join(', ')}">${o.all||''}</td>`}}
+  for(const gk of GROUP_ORDER){const ss=activeStaff().filter(s=>rowGroup(s,MON)===gk).sort((a,b)=>a.name.localeCompare(b.name));if(!ss.length)continue;
+    h+=`<tr><td class="nm" style="background:#eef4f0;color:#1f6b4f" colspan="2">${GROUP_LABEL[gk]} (${ss.length})</td><td colspan="${cols-2}" style="background:#eef4f0"></td></tr>`;
+    for(const s of ss){const cs=cellsOf(s.sid,MON),c=countFor(s,MON,info),base=baseFor(s,info,MON);
+      h+=`<tr><td class="nm">${esc(s.name)}</td><td style="font-size:11px">${esc((s.role||'').replace('요양보호사','요양').slice(0,4))}</td>`;
+      for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),v=cs[ds]||'';
+        let cls,tx; if(w===0){cls='cx';tx=''}else if(w===6){cls=v==='S'?'cs':'cx';tx=v==='S'?'출':'-'}else{cls=v==='B'?'cb':v==='Y'?'cy':'cw';tx=v==='B'?'휴':v==='Y'?'연':'출'}
+        h+=`<td class="${cls} ${admin&&w!==0?'c':''}" data-s="${s.sid}" data-d="${ds}">${tx}</td>`}
+      h+=`<td>${base}</td><td class="cnt ${c.work===base?'ok':'bad'}">${c.work}</td><td>${c.off}</td><td>${c.sat}</td><td>${c.ann||''}</td><td>${(MON.submitted||{})[s.sid]?'✔':'<span style="color:#c00">미</span>'}</td></tr>`}}
+  h+=`</tbody><tfoot><tr><td class="nm">확인</td><td></td>`;
+  for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);if(w===0){h+='<td></td>';continue}
+    const ws=dayWarn(ds,MON),o=dayStat(ds,MON);h+=`<td class="${ws.length?'warn':''}" title="${esc(ws.concat(o.offs.length?['쉬는 사람: '+o.offs.join(', ')]:[]).join(' / '))}">${ws.length?'!':(w===6?'':o.offs.length||'')}</td>`}
   h+=`<td colspan="6"></td></tr></tfoot></table></div>`;
   return h;
 }
 function warnings(){
   const info=monthInfo(MON), out=[];
-  for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),lab=`${+curYm.slice(5)}/${d}(${DOW[w]})`;
-    if(w===6){const f=satFill(ds,MON);for(const k of ['careF','careM','nurse','admin','cook'])if(f[k]<SAT_CAP[k])out.push(`${lab} 토요일 ${CAT_NAME[k]} ${f[k]}/${SAT_CAP[k]}명 — 부족`);
-      const odd=satWeek(ds)%2===1, want=odd?'am':'pm'; const careTeams=activeStaff().filter(s=>s.role==='요양보호사'&&cellsOf(s.sid,MON)[ds]==='S').map(s=>teamOf(s,MON));
-      if(careTeams.some(t=>t&&t!==want)) out.push(`${lab} ${satWeek(ds)}번째 토요일은 ${odd?'오전':'오후'}팀 우선인데 다른 팀이 있어요`)}
-    else if(w>=1&&w<=5){const o=dayOffs(ds,MON);
-      if(o.am>LIM.am)out.push(`${lab} 오전팀 비번 ${o.am}명 (최대 ${LIM.am})`);if(o.pm>LIM.pm)out.push(`${lab} 오후팀 비번 ${o.pm}명 (최대 ${LIM.pm})`);
-      if(o.care>LIM.care)out.push(`${lab} 요양보호사 비번 ${o.care}명 (최대 ${LIM.care})`);if(o.all>LIM.all)out.push(`${lab} 전체 비번 ${o.all}명 (최대 ${LIM.all})`)}}
-  const cooks=activeStaff().filter(s=>s.role==='조리원'); for(const s of cooks){const c=countFor(s,MON,info);if(c.sat!==2)out.push(`조리원 ${s.name} 토요일 ${c.sat}회 (기본 2회)`)}
+  for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),lab=`${+curYm.slice(5)}/${d}(${DOW[w]})`;for(const x of dayWarn(ds,MON))out.push(`${lab} ${x}`)}
   for(const s of activeStaff()){const c=countFor(s,MON,info),b=baseFor(s,info,MON);if(c.work!==b)out.push(`${s.name} 근무 ${c.work}일 / 기준 ${b}일`)}
   const care=activeStaff().filter(s=>s.role==='요양보호사'&&!teamOf(s,MON)); if(care.length) out.push(`팀이 없는 요양보호사: ${care.map(s=>s.name).join(', ')} (월 설정에서 지정)`);
   return out;
@@ -347,7 +377,7 @@ function renderGrid(){
   if(!MON) return monthBar(true)+`<div class="card">이 달 근무표가 아직 없습니다. <b>월 설정</b>에서 만들어 주세요. <button class="p" id="goMonth">월 설정으로</button></div>`;
   const info=monthInfo(MON), sub=activeStaff().filter(s=>(MON.submitted||{})[s.sid]).length, w=warnings();
   let h=monthBar(true)+`<div class="kpis noprint"><div class="kpi"><b>${sub}/${activeStaff().length}</b><span>신청 제출</span></div><div class="kpi"><b>${info.base}일</b><span>기준 근무 (조리원 +${MON.cookExtra??2})</span></div><div class="kpi ${w.length?'bad':'ok'}"><b>${w.length}</b><span>확인할 항목</span></div></div>
-  <div class="row noprint" style="margin-bottom:10px"><span class="hint">칸을 누르면 바뀝니다: 평일 근→비→연→근 / 토요일 -↔근 (관리자는 선착순 제한 없이 고칠 수 있음)</span>
+  <div class="row noprint" style="margin-bottom:10px"><span class="hint">칸을 누르면 바뀝니다: 평일 출→휴→연→출 / 토요일 -↔출 (관리자는 제한 없이 고칠 수 있음). 맨 아래 「!」는 기준 위반, 숫자는 쉬는 사람 수(마우스를 올리면 이름)</span>
    <span style="margin-left:auto"></span><button id="xls">엑셀 저장</button><button id="prt">A4 출력</button>
    ${MON.status!=='확정'?'<button class="p" id="confirm">근무표 확정 · 송영표 반영</button>':'<button id="reconfirm">송영표에 다시 반영</button><button id="unconfirm">확정 풀기</button>'}</div>
   <h2 style="margin:4px 0 8px;font-size:17px">${curYm.slice(0,4)}년 ${+curYm.slice(5)}월 근무표 · ${CENTER_NAME}</h2>${gridTable(true)}`;
@@ -395,22 +425,27 @@ function renderMonth(){
     <div class="row" style="margin-top:12px"><label>평일 공휴일(빨간날)</label><input id="hol" value="${esc(hol.join(', '))}" style="flex:1;min-width:260px" placeholder="2026-12-25, …"></div>
     <p class="hint">공휴일은 기준 근무일수에서 빠지지만 센터는 정상 운영합니다(그날 근무하면 근무일수에 포함). 대체공휴일·선거일은 꼭 확인해 주세요.</p>
     <div class="row"><label>조리원 추가 근무일</label><input id="cx" type="number" value="${m.cookExtra??2}" style="width:70px"></div></div>
-  <div class="card"><h3>요양보호사 오전·오후팀 (이 달)</h3><p class="hint" style="margin-top:0">비번은 오전팀 1명, 오후팀 1명, 요양보호사 전체 2명, 전체 직원 3명까지 선착순입니다.</p>
+  <div class="card"><h3>요양보호사 오전·오후팀 (이 달)</h3><p class="hint" style="margin-top:0">하루 기준(선착순): 요양팀 휴무 오전 1명·오후 1명 + 요양 연차 1명 · 행정팀 휴무 1명까지 · 조리팀·간호팀은 최소 1명 출근 (월~토)</p>
     <table class="stf">${care.map(s=>{const t=teamOf(s,MON);return `<tr><td><b>${esc(s.name)}</b> <span class="hint">${s.sex}</span></td><td><span class="seg" data-team="${s.sid}"><button data-v="am" class="${t==='am'?'on':''}">오전팀</button><button data-v="pm" class="${t==='pm'?'on':''}">오후팀</button></span></td></tr>`}).join('')}</table>
     <p class="hint">오전팀 ${care.filter(s=>teamOf(s,MON)==='am').length}명 · 오후팀 ${care.filter(s=>teamOf(s,MON)==='pm').length}명</p></div>
   <div class="card"><h3>신청 상태</h3><div class="row">${['준비','신청중','마감','확정'].map(x=>`<button data-st="${x}" class="${(m.status||'')===x?'p':''}">${x}</button>`).join('')}</div>
     <p class="hint">• <b>신청중</b>: 직원이 비번·토요일을 선착순으로 고를 수 있음 • <b>마감</b>: 직원 수정 불가, 관리자만 조정 • <b>확정</b>: 직원에게 확정표 공개 + 송영표 직원출근표에 반영</p>
-    ${MON?'':'<button class="p" id="create">이 달 근무표 만들기</button>'}</div>`;
+    ${MON?'':'<button class="p" id="create">이 달 근무표 만들기</button>'}</div>
+  <div class="card"><h3>토요일 로테이션</h3><p class="hint" style="margin-top:0">A→B→C→D 순서로 돌아갑니다 (2027년 1월 2일이 A팀). 근무표를 만들 때 자동으로 들어갑니다.</p>
+    ${SAT_ROT.map(([L,n])=>`<div style="font-size:14px;padding:2px 0"><b>${L}팀</b> ${n.join(' · ')}</div>`).join('')}
+    <div style="margin-top:8px;font-size:13.5px">${(()=>{const o=[];for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d);if(wd(ds)===6)o.push(`${d}일 <b>${rotOf(ds)[0]}팀</b>`)}return o.join(' · ')})()}</div>
+    ${MON?'<button id="rot" style="margin-top:10px">이 달 토요일을 로테이션대로 다시 넣기</button>':''}</div>`;
   return h;
 }
 function bindMonth(){
   bindMonthBar();
-  const save=async patch=>{if(!MON){await D.mon(curYm).set({status:'준비',cells:{},submitted:{},teams:defaultTeams(),holidays:[...holidays(null)],cookExtra:2,createdAt:new Date().toISOString(),...patch})}else await D.mon(curYm).update(patch)};
+  const save=async patch=>{if(!MON){await D.mon(curYm).set({status:'준비',cells:rotationCells(curYm,null),submitted:{},teams:defaultTeams(),holidays:[...holidays(null)],cookExtra:2,createdAt:new Date().toISOString(),...patch})}else await D.mon(curYm).update(patch)};
   $('hol').onchange=e=>save({holidays:e.target.value.split(/[,\s]+/).map(x=>x.trim()).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))});
   $('cx').onchange=e=>save({cookExtra:+e.target.value||0});
   document.querySelectorAll('[data-team] button').forEach(b=>b.onclick=()=>save({[`teams.${b.parentNode.dataset.team}`]:b.dataset.v}));
   document.querySelectorAll('[data-st]').forEach(b=>b.onclick=async()=>{const st=b.dataset.st;if(st==='확정'){tab='grid';render();return toast('통합 근무표에서 「근무표 확정」을 눌러 주세요')}await save({status:st});toast(`${st} 상태로 바꿨습니다`)});
   const c=$('create'); if(c) c.onclick=()=>save({});
+  const r=$('rot'); if(r) r.onclick=async()=>{if(!confirm('이 달 토요일 근무를 로테이션대로 다시 넣을까요? (토요일을 손으로 바꾼 내용은 없어집니다)'))return;await D.mon(curYm).update({cells:rotationCells(curYm,MON)});toast('토요일 로테이션을 넣었습니다')};
 }
 function defaultTeams(){const t={};for(const s of activeStaff())if(s.team)t[s.sid]=s.team;
   // 지난달 팀을 그대로 이어받음
