@@ -189,11 +189,12 @@ async function boot(em){
     $('ttl').textContent='근무관리 · 관리자'; $('who').textContent='관리자'; $('pwBtn').classList.add('hide');
     const s=await D.staff().get(); if(!s.exists) await D.staff().set({staff:await seedStaff()});
     {const n=ymOf(new Date(Date.now()+20*864e5)); curYm=n<START_YM?START_YM:n;} tab='grid';
-    $('tabs').innerHTML=[['grid','통합 근무표'],['month','월 설정'],['staff','직원·계정']].map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
-    $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+    $('tabs').innerHTML=[['grid','통합 근무표'],['month','월 설정'],['year','토요일 1년'],['staff','직원·계정']].map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
+    $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;if(tab==='year')YM_DOCS=null;render()});
   }else{
     const key=em.split('-')[2]; ME={key};
-    tab='me'; $('tabs').innerHTML='';
+    tab='me'; $('tabs').innerHTML=[['me','내 근무'],['year','토요일 1년']].map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
+    $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;if(tab==='year')YM_DOCS=null;render()});
     // 첫 로그인 비밀번호 변경 강제 없음 (원하면 위의 「비밀번호 변경」으로 바꿀 수 있음)
     // 신청중이거나 확정된 가장 가까운 달
     const qs=await D.months().get(); const ms=qs.docs.map(d=>({ym:d.id,...d.data()})).filter(m=>m.status&&m.status!=='준비').sort((a,b)=>a.ym<b.ym?-1:1);
@@ -268,6 +269,7 @@ function render(){
   else if(tab==='grid') v.innerHTML=renderGrid(), bindGrid();
   else if(tab==='month') v.innerHTML=renderMonth(), bindMonth();
   else if(tab==='staff') v.innerHTML=renderStaff(), bindStaff();
+  else if(tab==='year') v.innerHTML=renderYear(), bindYear();
 }
 const STAT={'준비':'b-ready','신청중':'b-open','마감':'b-close','확정':'b-done'};
 function monthBar(admin){return `<div class="row noprint" style="margin-bottom:10px"><button data-ym="-1">◀</button><b style="font-size:18px">${curYm.slice(0,4)}년 ${+curYm.slice(5)}월</b><button data-ym="1">▶</button>
@@ -339,6 +341,42 @@ async function setMine(ds,code){
     });
     if(msg) toast(msg);
   }catch(e){toast('저장 실패: 다시 눌러 주세요')}
+}
+
+// ---------- 토요일 1년 보기 ----------
+let YEAR=2027, YM_DOCS=null;
+async function loadYear(){const q=await D.months().get();YM_DOCS={};q.docs.forEach(d=>YM_DOCS[d.id]=d.data());render()}
+function satWorkers(ds){const ym=ds.slice(0,7),m=YM_DOCS&&YM_DOCS[ym];
+  if(m&&m.cells&&m.status&&m.status!=='준비'){return {names:activeStaff().filter(s=>(m.cells[s.sid]||{})[ds]==='S').map(s=>s.name),fixed:true}}
+  return {names:rotOf(ds)[1].filter(n=>activeStaff().some(s=>s.name===n)),fixed:false}}
+function renderYear(){
+  if(!YM_DOCS){loadYear();return '<div class="card">불러오는 중…</div>'}
+  const me=IS_ADMIN?null:meStaff(); let total=0, rows='';
+  let h=`<div class="row noprint" style="margin-bottom:10px"><button data-yr="-1">◀</button><b style="font-size:18px">${YEAR}년 토요일 근무</b><button data-yr="1">▶</button>
+    <span style="margin-left:auto"></span>${me?'':'<select id="yrWho"><option value="">전체 보기</option>'+activeStaff().map(s=>`<option ${YEAR_WHO===s.name?'selected':''}>${esc(s.name)}</option>`).join('')+'</select>'}<button id="yrPrint">출력</button></div>`;
+  const who=me?me.name:YEAR_WHO;
+  h+=`<div class="card" style="padding:10px 14px"><p class="hint" style="margin:0">토요일은 <b>A→B→C→D</b> 순서로 돌아갑니다. 근무표가 만들어진 달은 실제 근무표 기준, 아직 안 만든 달은 로테이션 예정입니다.${who?` <b>${esc(who)}</b> 님 근무일은 파란색으로 표시됩니다.`:''}</p>
+    <div class="legend" style="margin-top:6px">${SAT_ROT.map(([L,n])=>`<span><b>${L}팀</b> ${n.join('·')}</span>`).join('')}</div></div>`;
+  h+=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">`;
+  for(let mo=1;mo<=12;mo++){const ym=`${YEAR}-${pad(mo)}`,nd=daysIn(ym);let cnt=0,li='';
+    for(let d=1;d<=nd;d++){const ds=dstr(ym,d);if(wd(ds)!==6)continue;const [L]=rotOf(ds),sw=satWorkers(ds),mine=who&&sw.names.includes(who);if(mine)cnt++;
+      li+=`<div style="display:flex;gap:8px;align-items:center;padding:5px 6px;border-radius:8px;${mine?'background:#e6eefc;':''}font-size:13.5px">
+        <b style="width:42px;${mine?'color:#2a62c9':''}">${mo}/${d}</b><span class="badge" style="background:#eef4f0;color:#1f6b4f">${L}팀</span>
+        ${who?`<span style="margin-left:auto;font-weight:700;color:${mine?'#2a62c9':'#aaa'}">${mine?'출근':'휴무'}</span>`:`<span style="font-size:12.5px;color:var(--sub)">${esc(sw.names.join(' · '))}</span>`}
+        ${sw.fixed?'':''}</div>`}
+    total+=cnt;
+    const st=YM_DOCS[ym]&&YM_DOCS[ym].status;
+    h+=`<div class="card" style="margin:0"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">${mo}월</h3>
+      <span class="hint">${st&&st!=='준비'?'근무표 '+st:'예정'}${who?` · ${cnt}번`:''}</span></div>${li}</div>`}
+  h+=`</div>`;
+  if(who) h=h.replace('<div class="card" style="padding:10px 14px">',`<div class="kpis"><div class="kpi ok"><b>${total}번</b><span>${YEAR}년 토요일 출근</span></div><div class="kpi"><b>${(total/12).toFixed(1)}번</b><span>월 평균</span></div><div class="kpi"><b>${esc(who)}</b><span>${me?'내 일정':'선택한 직원'}</span></div></div><div class="card" style="padding:10px 14px">`);
+  return h;
+}
+let YEAR_WHO='';
+function bindYear(){
+  document.querySelectorAll('[data-yr]').forEach(b=>b.onclick=()=>{YEAR+=+b.dataset.yr;render()});
+  const w=$('yrWho'); if(w) w.onchange=()=>{YEAR_WHO=w.value;render()};
+  const yp=$('yrPrint'); if(yp) yp.onclick=()=>window.print();
 }
 
 // ---------- 관리자: 통합 근무표 (팀별로 묶어서) ----------
