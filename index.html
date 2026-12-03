@@ -345,7 +345,7 @@ button.del{color:var(--warn);border-color:#f0c3bd;padding:3px 8px;font-size:12.5
 
 <script>
 // ---------- 새 버전 자동 반영 (브라우저 캐시 때문에 옛 화면이 남지 않게) ----------
-const BUILD='20261202132324';
+const BUILD='20261203101334';
 async function checkUpdate(){
   if(!/^https?:/.test(location.protocol)||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')) return;
   try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=/const BUILD='(\d+)'/.exec(t);
@@ -357,8 +357,8 @@ setTimeout(checkUpdate,3000); setInterval(checkUpdate,60000); document.addEventL
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js?v=20261202132324"></script>
-<script src="fb-shim.js?v=20261202132324"></script>
+<script src="firebase-config.js?v=20261203101334"></script>
+<script src="fb-shim.js?v=20261203101334"></script>
 <script>
 // ---------- 로그인 ----------
 const LOGIN_ID='supdc0301', LOGIN_PW='supdc0301!';
@@ -797,7 +797,7 @@ function openCrewPop(el){
   const p=document.createElement('div'); p.id='pop';
   p.innerHTML=`<h4>${esc(vname(v,S))} ${wd(curDate)===6?'토요일 ':''}${S==='am'?'오전':'오후'} ${ri+1}회차</h4>
     <div class="r"><label>출발</label><input id="cT" value="${esc((v[SK(S)]||[])[ri]||'')}" placeholder="7:30 또는 2차"></div>
-    ${[[c.driver,c.df],[v.assistant?c.helper:'',c.hf]].filter(([x])=>x&&offReason(x)).map(([x,f])=>`<p class="hint" style="color:${f?'#b36b00':'#d00'};margin:0 0 6px">${esc(x)}: 출근표상 ${esc(offReason(x))} ${f?'→ 이 날 직접 입력해서 그대로 표시 중':'→ 변경필요 (이름을 넣고 「이 날만 바꾸기」를 누르면 휴무여도 그대로 표시됩니다)'}</p>`).join('')}
+    ${[[c.driver,c.df],[v.assistant?c.helper:'',c.hf]].flatMap(([x,f])=>splitNames(x).map(y=>[y,f])).filter(([x])=>x&&offReason(x)).map(([x,f])=>`<p class="hint" style="color:${f?'#b36b00':'#d00'};margin:0 0 6px">${esc(x)}: 출근표상 ${esc(offReason(x))} ${f?'→ 이 날 직접 입력해서 그대로 표시 중':'→ 변경필요 (이름을 넣고 「이 날만 바꾸기」를 누르면 휴무여도 그대로 표시됩니다)'}</p>`).join('')}
     <div class="r"><label>운전</label><input id="cD" value="${esc(c.driver)}"></div>
     ${v.assistant?`<div class="r"><label>보조</label><input id="cH" value="${esc(c.helper)}"></div>`:''}
     ${nRuns>1?`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:2px 0 6px;color:var(--ink)"><input type="checkbox" id="cAll"> 이 차의 모든 회차(${nRuns}개)에 똑같이 적용</label>`:''}
@@ -1037,7 +1037,7 @@ async function copyText(){
     t+=`\n■ ${label}\n`;
     for(const v of vehiclesFor(S)){
       const c=crewOf(v,S,0);
-      const nd=(x,f)=>x&&!f&&offReason(x)?'변경필요('+x+' '+offReason(x)+')':x;
+      const nd=(x,f)=>splitNames(x).map(y=>!f&&offReason(y)?'변경필요('+y+' '+offReason(y)+')':y).join('/');
       t+=`\n${vname(v,S)}${v.plate?' ('+v.plate+')':''} - 운전 ${nd(c.driver,c.df)||'미정'}${v.assistant?' / 보조 '+(nd(c.helper,c.hf)||'미정'):''}\n`;
       (v[SK(S)]||[]).forEach((tm,i)=>{const L=R.lists[v.id+'#'+i]||[]; if(!L.length) return; const ci=crewOf(v,S,i);
         const cs=(ci.driver!==c.driver||ci.helper!==c.helper)?` [운전 ${nd(ci.driver,ci.df)||'미정'}${v.assistant?' / 보조 '+(nd(ci.helper,ci.hf)||'미정'):''}]`:'';
@@ -1314,7 +1314,9 @@ function staffDocFor(date){return staffDocs[date.slice(0,7)]}
 function staffCell(name,date){const d=staffDocFor(date);if(!d)return null;const n=normName(name);const p=(d.staff||[]).find(x=>x.name===n);if(!p)return null;return (p.d||{})[String(+date.slice(8,10))]||''}
 function isOffVal(v){return v==='X'||/연차|^연$/.test(v||'')}
 function offReason(name,date=curDate){const v=staffCell(name,date);if(v==null||!isOffVal(v))return '';return v==='X'?'휴무':'연차'}
-function crewHtml(names,forced=[]){return names.map((n,i)=>[n,forced[i]]).filter(x=>x[0]).map(([n,f])=>{const r=f?'':offReason(n);return r?`<b class="need" title="${esc(n)} ${esc(r)}">변경필요</b>`:esc(n)}).join('/')}
+// 한 칸에 "문병길/배지현"처럼 여러 명이 적혀 있으면 한 명씩 따로 확인
+const splitNames=n=>String(n||'').split(/\s*[\/,·]\s*/).filter(Boolean);
+function crewHtml(names,forced=[]){return names.map((n,i)=>[n,forced[i]]).filter(x=>x[0]).flatMap(([n,f])=>splitNames(n).map(x=>[x,f])).map(([n,f])=>{const r=f?'':offReason(n);return r?`<b class="need" title="${esc(n)} ${esc(r)}">변경필요</b>`:esc(n)}).join('/')}
 async function unzipXlsx(buf){
   const u8=new Uint8Array(buf),dv=new DataView(buf);let e=u8.length-22;
   while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--; if(e<0) throw new Error('엑셀(xlsx) 파일이 아닙니다');
@@ -1384,8 +1386,8 @@ function staffCarRoles(name,date){
       const dd=v['driver'+C]||(w===6?'':v.driver||''),dh=v['helper'+C]||(w===6?'':v.helper||'');
       const rc=v['runCrew'+C]||{}, vn=(w===6&&v['name'+C])||v.name;
       (v[K]||[]).forEach((t,i)=>{const r=rc[i]||{};const d1=r.driver!=null?r.driver:dd,h1=r.helper!=null?r.helper:dh;
-        if(normName(d1)===name) res.push(`${vn} ${S==='am'?'오전':'오후'} ${i+1}회차 운전`);
-        if(v.assistant&&normName(h1)===name) res.push(`${vn} ${S==='am'?'오전':'오후'} ${i+1}회차 보조`)})}}
+        if(splitNames(d1).some(x=>normName(x)===name)) res.push(`${vn} ${S==='am'?'오전':'오후'} ${i+1}회차 운전`);
+        if(v.assistant&&splitNames(h1).some(x=>normName(x)===name)) res.push(`${vn} ${S==='am'?'오전':'오후'} ${i+1}회차 보조`)})}}
   return res;
 }
 function renderStaff(){
