@@ -111,17 +111,20 @@ html.embed nav.tabs button{color:var(--ink)}html.embed nav.tabs button.on{backgr
 .lb{display:inline-block;border-radius:20px;padding:1px 8px;font-size:12px;font-weight:700}.lb.대기{background:#fff2dc;color:#b36b00}.lb.승인{background:#e6f4ea;color:var(--g)}.lb.반려{background:#fde8e8;color:var(--red)}
 .req{border:1.5px solid #f0cf95;background:#fffaf0;border-radius:12px;padding:10px 12px;margin-top:8px}
 .lvt{width:100%;border-collapse:collapse;font-size:14px}.lvt th,.lvt td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:middle}
-/* 휴가승인원 양식 */
-.lform{width:794px;min-height:1080px;background:#fff;color:#111;padding:60px 64px;font-family:'Noto Sans KR',sans-serif;box-sizing:border-box}
-.lform h1{text-align:center;font-size:34px;letter-spacing:14px;margin:30px 0 36px;font-weight:800}
-.lform table{border-collapse:collapse;width:100%}.lform td,.lform th{border:1.5px solid #333;padding:12px 10px;font-size:16px}
-.lform th{background:#f3f3f3;width:120px;font-weight:700}
-.lform .sign{width:auto;margin-left:auto;margin-bottom:26px}.lform .sign td,.lform .sign th{width:110px;text-align:center;padding:6px}.lform .sign td{height:80px;vertical-align:middle}
-.stamp{display:inline-flex;align-items:center;justify-content:center;width:66px;height:66px;border:3px solid #d22;border-radius:50%;color:#d22;font-weight:800;font-size:15px;line-height:1.1;transform:rotate(-8deg)}
-.lform .txt{font-size:17px;line-height:2;margin:34px 0 10px;text-align:center}
-.lform .foot{text-align:center;font-size:24px;font-weight:800;margin-top:60px;letter-spacing:4px}
+/* 휴가신청서 양식 (A4) */
+.lform{width:794px;height:1123px;background:#fff;color:#111;padding:56px 60px;font-family:'Noto Sans KR',sans-serif;box-sizing:border-box;position:relative}
+.lform h1{text-align:center;font-size:36px;letter-spacing:6px;margin:6px 0 0;font-weight:700;padding-bottom:14px;border-bottom:2px solid #555}
+.lform .sign{border-collapse:collapse;margin:22px 0 0 auto}.lform .sign th,.lform .sign td{border:1px solid #999;text-align:center;font-size:14px}
+.lform .sign th.k{background:#666;color:#fff;width:26px;line-height:1.6;font-weight:700}.lform .sign th{padding:5px 0;width:96px;font-weight:500;letter-spacing:4px}.lform .sign td{height:72px}
+.lform .date{font-size:14px;margin:22px 0 10px 6px}
+.lform .box{border:1.5px solid #444;padding:28px 26px 30px;min-height:640px;display:flex;flex-direction:column}
+.lform .info{border-collapse:collapse;width:100%}.lform .info th,.lform .info td{border:1px solid #c8c8c8;padding:9px 12px;font-size:14.5px;text-align:left}
+.lform .info th{background:#eeeeee;width:110px;text-align:center;font-weight:700}
+.lform .msg{text-align:center;font-size:15px;margin:30px 0 0}.lform .when{text-align:center;font-size:15px;margin:80px 0 0}
+.lform .who{margin:auto 0 0 auto;font-size:15px;line-height:2.3}.lform .who b{display:inline-block;width:56px}
+.stamp{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border:2.5px solid #d22;border-radius:50%;color:#d22;font-weight:800;font-size:13px;line-height:1.15;transform:rotate(-8deg)}
 #printArea{display:none}
-@media print{body.printing #app,body.printing #login,body.printing #toast{display:none!important} body.printing #printArea{display:block} body.printing .lform{page-break-after:always;padding:30px 40px;width:auto;min-height:0}}
+@media print{body.printing #app,body.printing #login,body.printing #toast{display:none!important} body.printing #printArea{display:block} body.printing .lform{page-break-after:always;width:100%;height:auto;min-height:270mm;padding:8mm 10mm}}
 @media print{@page{size:A4 landscape;margin:6mm} header,.noprint,#toast{display:none!important} body{background:#fff} .gw{max-height:none;overflow:visible;border:0} .gt{font-size:8.5px} .gt th,.gt td{min-width:0;height:18px} main{padding:0}}
 </style>
 </head>
@@ -546,7 +549,7 @@ let LV_FILTER='all', LV_YM='';
 function renderLeaves(){
   const all=allLeaves(), yms=[...new Set(all.map(x=>x.ym))].sort();
   let list=all.filter(x=>(LV_FILTER==='all'||x.status===LV_FILTER)&&(!LV_YM||x.ym===LV_YM));
-  return `<div class="card"><h3>연차·반차 휴가원</h3><p class="hint" style="margin-top:0">직원이 신청한 연차·반차와 결재 상태입니다. 결재는 ${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 할 수 있고, 여기서는 확인과 <b>휴가승인원 출력 · PDF 다운로드</b>를 할 수 있습니다.</p>
+  return `<div class="card"><h3>연차·반차 휴가원</h3><p class="hint" style="margin-top:0">직원이 신청한 연차·반차와 결재 상태입니다. 결재는 ${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 할 수 있고, 여기서는 확인과 <b>휴가신청서(A4) 출력 · PDF 다운로드</b>를 할 수 있습니다.</p>
     <div class="row noprint"><select id="lvF">${[['all','전체'],['대기','결재 대기'],['승인','승인'],['반려','반려']].map(([v,l])=>`<option value="${v}" ${LV_FILTER===v?'selected':''}>${l}</option>`).join('')}</select>
     <select id="lvY"><option value="">모든 달</option>${yms.map(y=>`<option ${LV_YM===y?'selected':''}>${y}</option>`).join('')}</select>
     <span class="hint">${list.length}건 (대기 ${all.filter(x=>x.status==='대기').length} · 승인 ${all.filter(x=>x.status==='승인').length})</span><span style="margin-left:auto"></span>
@@ -564,19 +567,24 @@ function bindLeaves(){
 }
 function kdate(iso){if(!iso)return '';const d=new Date(iso);return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`}
 function leaveFormHtml(x){
-  const chk=k=>x.kind===k?'☑':'☐', dd=x.ds;
-  return `<div class="lform"><table class="sign"><tr><th rowspan="2" style="width:40px;writing-mode:vertical-rl;letter-spacing:6px">결재</th><th>신청인</th><th>${APPROVER_TITLE}</th></tr>
-    <tr><td>${esc(x.name)}</td><td>${x.status==='승인'?`<span class="stamp">승인<br>${esc(x.decBy||APPROVER_NAME)}</span>`:'<span style="color:#999">미결재</span>'}</td></tr></table>
-   <h1>휴가승인원</h1>
-   <table><tr><th>소속</th><td>${CENTER_NAME}</td><th>직종</th><td>${esc(x.role||'')}</td></tr>
-    <tr><th>성명</th><td colspan="3">${esc(x.name)}</td></tr>
-    <tr><th>휴가 종류</th><td colspan="3">${chk('연차')} 연차 &nbsp;&nbsp; ${chk('오전반차')} 오전반차 &nbsp;&nbsp; ${chk('오후반차')} 오후반차</td></tr>
-    <tr><th>휴가 기간</th><td colspan="3">${dd.slice(0,4)}년 ${+dd.slice(5,7)}월 ${+dd.slice(8)}일 (${DOW[wd(dd)]}) &nbsp; · &nbsp; ${x.days}일</td></tr>
-    <tr><th>사유</th><td colspan="3" style="height:90px;vertical-align:top">${esc(x.reason||'개인 사유')}</td></tr>
-    <tr><th>신청일</th><td>${kdate(x.reqAt)}</td><th>승인일</th><td>${kdate(x.decAt)}</td></tr></table>
-   <p class="txt">위와 같이 휴가를 신청하오니 승인하여 주시기 바랍니다.<br>${kdate(x.reqAt)}<br>신청인 : <b>${esc(x.name)}</b> (인)</p>
-   <p class="txt" style="margin-top:20px">위 휴가를 승인합니다.<br>${kdate(x.decAt)}<br>${APPROVER_TITLE} : <b>${esc(x.decBy||APPROVER_NAME)}</b> ${x.status==='승인'?'<span class="stamp" style="width:52px;height:52px;font-size:12px;vertical-align:middle">승인</span>':''}</p>
-   <div class="foot">${CENTER_NAME}</div></div>`;
+  const dd=x.ds, m=ALLM[x.ym]||{}, st=STAFF.find(y=>y.sid===x.sid)||{role:x.role,name:x.name};
+  const g=groupOf(st), dept=g==='care'?(teamOf(st,m)==='am'?'요양팀(오전)':teamOf(st,m)==='pm'?'요양팀(오후)':'요양팀'):(GROUP_LABEL[g]||'');
+  const kd=iso=>{if(!iso)return '';const d=new Date(iso);return `${d.getFullYear()}년 &nbsp;${d.getMonth()+1}월 &nbsp;${d.getDate()}일`};
+  const day=`${dd.slice(0,4)}년 &nbsp;${+dd.slice(5,7)}월 &nbsp;${+dd.slice(8)}일 (${DOW[wd(dd)]})`;
+  const ok=x.status==='승인';
+  return `<div class="lform"><h1>휴가신청서</h1>
+   <table class="sign"><tr><th class="k" rowspan="2">결<br>재</th><th>담 당</th><th>${APPROVER_TITLE.split('').join(' ')}</th></tr>
+    <tr><td>${esc(x.name)}</td><td>${ok?`<span class="stamp">승인<br>${esc(x.decBy||APPROVER_NAME)}</span><div style="font-size:11px;color:#555;margin-top:2px">${x.decAt?x.decAt.slice(0,10).replace(/-/g,'.'):''}</div>`:''}</td></tr></table>
+   <div class="date">신청일자 : ${kd(x.reqAt)}</div>
+   <div class="box"><table class="info">
+     <tr><th>성명</th><td>${esc(x.name)}</td><th>부서</th><td>${esc(dept)}</td></tr>
+     <tr><th>연락처</th><td></td><th>직책</th><td>${esc(st.role||x.role||'')}</td></tr>
+     <tr><th>휴가기간</th><td colspan="3">${day}${x.code==='HA'?' &nbsp;오전':x.code==='HP'?' &nbsp;오후':''}</td></tr>
+     <tr><th>일수</th><td colspan="3">${x.days===1?'1 일':'0.5 일 (반차)'}</td></tr>
+     <tr><th>휴가사유</th><td colspan="3">${esc(x.kind==='연차'?'연차사용':x.kind+' 사용')}${x.reason?' / '+esc(x.reason):''}</td></tr></table>
+    <p class="msg">상기와 같이 휴가를 신청하오니 허락하여 주시기 바랍니다.</p>
+    <p class="when">${kd(x.reqAt)}</p>
+    <div class="who"><b>소속 :</b> ${CENTER_NAME}<br><b>성명 :</b> ${esc(x.name)} &nbsp;&nbsp;&nbsp;(인)</div></div></div>`;
 }
 function printLeaves(list){
   $('printArea').innerHTML=list.map(leaveFormHtml).join('');
@@ -592,8 +600,8 @@ async function pdfLeave(x,btn){
     if(!window.jspdf)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0';box.innerHTML=leaveFormHtml(x);document.body.appendChild(box);
     const cv=await html2canvas(box.firstChild,{scale:2,backgroundColor:'#fff'});box.remove();
-    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});const w=210,h=Math.min(297,cv.height*w/cv.width);
-    pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,w,h);pdf.save(`휴가승인원_${x.name}_${x.ds}.pdf`);
+    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});const w=210,h=297;
+    pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,w,h);pdf.save(`휴가신청서_${x.name}_${x.ds}.pdf`);
   }catch(e){console.error(e);toast('PDF를 만들지 못했습니다. 「출력」에서 PDF로 저장해 주세요')}
   if(btn)btn.disabled=false;
 }
