@@ -345,10 +345,10 @@ button.del{color:var(--warn);border-color:#f0c3bd;padding:3px 8px;font-size:12.5
 
 <script>
 // ---------- 새 버전 자동 반영 (브라우저 캐시 때문에 옛 화면이 남지 않게) ----------
-const BUILD='20261204154013';
+const BUILD='20261204182941';
 async function checkUpdate(){
   if(!/^https?:/.test(location.protocol)||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')) return;
-  try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=/const BUILD='(\d+)'/.exec(t);
+  try{const t=await (await fetch((window.APP_SRC||location.pathname)+'?v='+Date.now(),{cache:'no-store'})).text();const m=/const BUILD='(\d+)'/.exec(t);
     if(m&&m[1]!==BUILD){ if(document.getElementById('pop')||(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))) return;
       location.reload()}}catch(e){}
 }
@@ -357,8 +357,8 @@ setTimeout(checkUpdate,3000); setInterval(checkUpdate,60000); document.addEventL
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js?v=20261204154013"></script>
-<script src="fb-shim.js?v=20261204154013"></script>
+<script src="firebase-config.js?v=20261204182941"></script>
+<script src="fb-shim.js?v=20261204182941"></script>
 <script>
 // ---------- 로그인 ----------
 const LOGIN_ID='supdc0301', LOGIN_PW='supdc0301!';
@@ -1587,7 +1587,7 @@ function render(){
   if(view==='daily'){el.innerHTML=renderDaily();bindDaily();fitText();fitSheetMobile()}
   else if(view==='elders'){el.innerHTML=renderElders();bindElders()}
   else if(view==='stats'){el.innerHTML=renderStats();bindStats()}
-  else if(view==='work'){ if(!el.querySelector('#workFrame')) el.innerHTML=isOtherCenter()?'<div class="banner">근무관리는 지금 한강숲만 쓸 수 있습니다.</div>':`<div class="hint" style="margin:0 0 8px">직원 접속 주소: <b>${esc(location.origin+location.pathname.replace(/[^/]*$/,''))}work/</b> — 직원이 저장한 근무는 <b>직원출근표</b>에 바로 반영됩니다.</div><iframe id="workFrame" src="work/?embed=1&v=${BUILD}" style="width:100%;height:calc(100vh - 150px);min-height:600px;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>` }
+  else if(view==='work'){ if(!el.querySelector('#workFrame')) el.innerHTML=isOtherCenter()?'<div class="banner">근무관리는 지금 한강숲만 쓸 수 있습니다.</div>':`<div class="hint" style="margin:0 0 8px">직원 접속 주소: <b>${esc(location.hostname==='forestdaycare.co.kr'?location.origin+'/work/':location.origin+location.pathname.replace(/[^/]*$/,'')+'work/')}</b> — 직원이 저장한 근무는 <b>직원출근표</b>에 바로 반영됩니다.</div><iframe id="workFrame" src="work/?embed=1&v=${BUILD}" style="width:100%;height:calc(100vh - 150px);min-height:600px;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>` }
   else if(view==='staff'){el.innerHTML=renderStaff();bindStaff()}
   else {el.innerHTML=renderCars();bindCars()}
 }
