@@ -345,7 +345,7 @@ button.del{color:var(--warn);border-color:#f0c3bd;padding:3px 8px;font-size:12.5
 
 <script>
 // ---------- 새 버전 자동 반영 (브라우저 캐시 때문에 옛 화면이 남지 않게) ----------
-const BUILD='20261203101334';
+const BUILD='20261204154013';
 async function checkUpdate(){
   if(!/^https?:/.test(location.protocol)||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')) return;
   try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=/const BUILD='(\d+)'/.exec(t);
@@ -357,8 +357,8 @@ setTimeout(checkUpdate,3000); setInterval(checkUpdate,60000); document.addEventL
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js?v=20261203101334"></script>
-<script src="fb-shim.js?v=20261203101334"></script>
+<script src="firebase-config.js?v=20261204154013"></script>
+<script src="fb-shim.js?v=20261204154013"></script>
 <script>
 // ---------- 로그인 ----------
 const LOGIN_ID='supdc0301', LOGIN_PW='supdc0301!';
@@ -1303,7 +1303,8 @@ let staffDocs={}; let staffYm=''; let upStaff={}, workMon={}, workStaffList=[];
 function workToStaff(ym,m){const [Y,M]=ym.split('-').map(Number),nd=new Date(Y,M,0).getDate(),cells=m.cells||{};
   const staff=workStaffList.filter(s=>s.active!==false).map(s=>{const cs=cells[s.sid]||{},d={};
     for(let x=1;x<=nd;x++){const ds=`${ym}-${String(x).padStart(2,'0')}`,w=wd(ds),v=cs[ds]||'';if(w===0)continue;
-      d[x]=w===6?(v==='S'?'O':'X'):(v==='B'?'X':v==='Y'?'연차':'O')}
+      const hol=(m.holidays||[]).includes(ds);
+      d[x]=w===6?(v==='S'?'O':'X'):(s.half&&hol)?(v==='W'?'O':'X'):(v==='B'?'X':v==='Y'?'연차':'O')}
     const t=(m.teams&&m.teams[s.sid])||s.team||'';
     return {sid:s.sid,name:normName(s.name),label:s.name,role:s.role,team:s.role==='요양보호사'?(t==='am'?'오전':t==='pm'?'오후':''):s.role,d}});
   return {ym,title:`${M}월`,days:nd,staff,fromWork:true,status:m.status};
