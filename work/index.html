@@ -45,7 +45,7 @@ main{padding:14px;max-width:1500px;margin:0 auto}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
 .card h3{margin:0 0 10px;font-size:16px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
 .kpi b{display:block;font-size:26px}.kpi span{font-size:12.5px;color:var(--sub)}
 .kpi.ok b{color:var(--g)}.kpi.bad b{color:var(--red)}
@@ -162,7 +162,7 @@ const auth=firebase.auth(), fs=firebase.firestore();
 auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 const D={staff:()=>fs.doc('workstaff/list'),pub:()=>fs.doc('workpub/'+CENTER_KEY),mon:ym=>fs.doc('work/'+ym),me:sid=>fs.doc('workme/'+sid),months:()=>fs.collection('work')};
 
-let ME=null, IS_ADMIN=false, STAFF=[], MON={}, curYm='', tab='', unsub=[];
+let ME=null, IS_ADMIN=false, STAFF=[], MON={}, curYm='', tab='', unsub=[], ALLM={}, ANN_MSG='';
 $('lf').onsubmit=async e=>{
   e.preventDefault(); const id=$('lid').value.trim(), pw=$('lpw').value; $('lerr').textContent='';
   if(!id||!pw){$('lerr').textContent='이름과 비밀번호를 넣어 주세요';return}
@@ -185,6 +185,7 @@ auth.onAuthStateChanged(async u=>{
 async function boot(em){
   unsub.forEach(f=>f());unsub=[];
   unsub.push(D.staff().onSnapshot(s=>{STAFF=(s.data()||{}).staff||[];render()}));
+  unsub.push(D.months().onSnapshot(q=>{ALLM={};q.docs.forEach(d=>ALLM[d.id]=d.data());render()},e=>console.warn(e)));
   if(IS_ADMIN){
     $('ttl').textContent='근무관리 · 관리자'; $('who').textContent='관리자'; $('pwBtn').classList.add('hide');
     const s=await D.staff().get(); if(!s.exists) await D.staff().set({staff:await seedStaff()});
@@ -251,8 +252,20 @@ function dayStat(ds,m){const r={am:0,pm:0,careY:0,adminAbs:0,adminB:0,adminY:0,a
     if(g==='admin'){if(ab)r.adminAbs++;else r.adminIn++;if(v==='B')r.adminB++;if(v==='Y')r.adminY++}
     if(g==='cook'){if(ab)r.cookAbs++;else r.cookIn++} if(g==='nurse'){if(ab)r.nurseAbs++;else r.nurseIn++}}
   return r}
+// ---------- 연차 잔여 ----------
+// s.annual={left:기준일 잔여일수, asOf:'YYYY-MM-DD'} — 연차관리대장 업로드나 직접 입력으로 설정. 기준일 다음날부터 근무표의 연차(Y)를 빼서 남은 연차 계산
+const hasAnn=s=>!!(s&&s.annual&&typeof s.annual.left==='number');
+function annUsed(s,curM){if(!hasAnn(s))return 0;const asOf=s.annual.asOf||'0000';let n=0;
+  const yms=new Set(Object.keys(ALLM||{}));if(curYm)yms.add(curYm);
+  for(const ym of yms){const m=ym===curYm?curM:ALLM[ym];const cs=cellsOf(s.sid,m);
+    for(const ds in cs){if(cs[ds]==='Y'&&ds>asOf&&ds.startsWith(ym)){const w=wd(ds);if(w>=1&&w<=5)n++}}}
+  return n}
+function annLeft(s,curM){return hasAnn(s)?Math.round((s.annual.left-annUsed(s,curM))*10)/10:null}
+const fmtD=x=>x==null?'-':(Number.isInteger(x)?x:x.toFixed(1))+'일';
 // 휴무(B)·연차(Y) 신청 가능 여부 — 선착순
 function canSet(s,ds,m,code){
+  // 개인: 연차는 남은 연차 일수만큼만 (1일 이상 남아야 사용 가능)
+  if(code==='Y'&&hasAnn(s)){const l=annLeft(s,m);if(l<1)return `남은 연차가 없어요 (${fmtD(l)})`}
   const g=groupOf(s), others=activeStaff().filter(x=>x.sid!==s.sid&&groupOf(x)===g), cell=x=>cellsOf(x.sid,m)[ds]||'';
   // 개인: 휴무는 남은 휴무 일수만큼만
   if(code==='B'){const info=monthInfo(m),c=countFor(s,m,info);if(c.work-baseFor(s,info,m)<=0)return '휴무를 다 골랐어요 (남은 휴무 0일)'}
@@ -288,11 +301,11 @@ function renderMe(){
   if(!MON||MON.status==='준비') return monthBar()+`<div class="card">${+curYm.slice(5)}월 근무 신청이 아직 열리지 않았습니다.</div>`;
   const info=monthInfo(MON), base=baseFor(s,info,MON), c=countFor(s,MON,info), rest=c.work-base, sub=(MON.submitted||{})[s.sid];
   const editable=MON.status==='신청중';
-  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄여 주세요)'}</span></div></div>`;
+  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄여 주세요)'}</span></div>${hasAnn(s)?`<div class="kpi ${annLeft(s,MON)<1?'bad':''}"><b>${fmtD(annLeft(s,MON))}</b><span>남은 연차</span></div>`:''}</div>`;
   h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>휴무 <b>${c.off}일</b> · 연차 <b>${c.ann}일</b> · 토요일 근무 <b>${c.sat}일</b></span>
     ${editable?`<span class="badge b-open">누르는 즉시 저장·반영</span>`:`<span class="badge ${STAT[MON.status]}">${MON.status==='확정'?'확정된 근무표':'신청 마감'}</span>`}</div>
     ${editable&&rest>0?`<p style="margin:8px 0 0;font-weight:700;color:var(--red)">휴무를 ${rest}일 더 골라 주세요.</p>`:''}
-    ${editable?`<p class="hint" style="margin:6px 0 0">평일은 모두 <b>출근</b>으로 잡혀 있어요. 날짜를 누르고 <b>휴무</b> 또는 <b>연차</b>를 고르면 바로 저장됩니다(신청 완료 버튼 없음). 팀별 인원(1/1)이 찬 날과, 남은 휴무가 0일이면 더 고를 수 없어요. 토요일은 A·B·C·D팀 순서로 정해져 있어요.</p>`:''}</div>`;
+    ${editable?`<p class="hint" style="margin:6px 0 0">평일은 모두 <b>출근</b>으로 잡혀 있어요. 날짜를 누르고 <b>휴무</b> 또는 <b>연차</b>를 고르면 바로 저장됩니다(신청 완료 버튼 없음). 팀별 인원(1/1)이 찬 날, 남은 휴무가 0일이거나 남은 연차가 없으면 더 고를 수 없어요. 토요일은 A·B·C·D팀 순서로 정해져 있어요.</p>`:''}</div>`;
   h+=`<div class="card"><div class="cal">${DOW.map((d,i)=>`<div class="h ${i===0?'sun':i===6?'sat':''}">${d}</div>`).join('')}`;
   const first=wd(dstr(curYm,1)); for(let i=0;i<first;i++) h+='<div class="dc empty"></div>';
   const cs=cellsOf(s.sid,MON);
@@ -395,12 +408,12 @@ function dayWarn(ds,m){const w=wd(ds),o=dayStat(ds,m),out=[];if(w===0)return out
   if(o.am>1)out.push(`오전 요양 휴무 ${o.am}명`);if(o.pm>1)out.push(`오후 요양 휴무 ${o.pm}명`);if(o.careY>1)out.push(`요양 연차 ${o.careY}명`);
   if(o.adminB>1)out.push(`행정 휴무 ${o.adminB}명`);if(o.adminY>1)out.push(`행정 연차 ${o.adminY}명`);if(o.adminIn<2)out.push(`행정 출근 ${o.adminIn}명`);if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
 function gridTable(admin){
-  const info=monthInfo(MON); const cols=info.nd+8;
+  const info=monthInfo(MON); const cols=info.nd+9;
   let h=`<div class="gw"><table class="gt"><thead><tr><th class="nm">이름</th><th>직종</th>`;
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);h+=`<th class="${w===0?'sun':w===6?'sat':''} ${info.hol.has(ds)?'hol':''}">${d}</th>`}
-  h+=`<th>기준</th><th>출근</th><th>휴무</th><th>토</th><th>연차</th><th>남은<br>휴무</th></tr><tr><th class="nm"></th><th></th>`;
+  h+=`<th>기준</th><th>출근</th><th>휴무</th><th>토</th><th>연차</th><th>남은<br>휴무</th><th>남은<br>연차</th></tr><tr><th class="nm"></th><th></th>`;
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);h+=`<th class="${w===0?'sun':w===6?'sat':''}">${w===6?rotOf(ds)[0]:DOW[w]}</th>`}
-  h+=`<th></th><th></th><th></th><th></th><th></th><th></th></tr></thead><tbody>`;
+  h+=`<th></th><th></th><th></th><th></th><th></th><th></th><th></th></tr></thead><tbody>`;
   for(const gk of GROUP_ORDER){const ss=activeStaff().filter(s=>rowGroup(s,MON)===gk).sort((a,b)=>a.name.localeCompare(b.name));if(!ss.length)continue;
     h+=`<tr><td class="nm" style="background:#eef4f0;color:#1f6b4f" colspan="2">${GROUP_LABEL[gk]} (${ss.length})</td><td colspan="${cols-2}" style="background:#eef4f0"></td></tr>`;
     for(const s of ss){const cs=cellsOf(s.sid,MON),c=countFor(s,MON,info),base=baseFor(s,info,MON);
@@ -408,17 +421,17 @@ function gridTable(admin){
       for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),v=cs[ds]||'';
         let cls,tx; if(w===0){cls='cx';tx=''}else if(w===6){cls=v==='S'?'cs':'cx';tx=v==='S'?'출':'-'}else if(isHalf(s)&&info.hol.has(ds)){cls=v==='W'?'cw':'cx';tx=v==='W'?'출':'빨'}else{cls=v==='B'?'cb':v==='Y'?'cy':'cw';tx=v==='B'?'휴':v==='Y'?'연':'출'}
         h+=`<td class="${cls} ${admin&&w!==0?'c':''}" data-s="${s.sid}" data-d="${ds}">${tx}</td>`}
-      h+=`<td>${base}</td><td class="cnt ${c.work===base?'ok':'bad'}">${c.work}</td><td>${c.off}</td><td>${c.sat}</td><td>${c.ann||''}</td><td class="cnt ${c.work-base===0?'ok':'bad'}">${c.work-base}</td></tr>`}}
+      h+=`<td>${base}</td><td class="cnt ${c.work===base?'ok':'bad'}">${c.work}</td><td>${c.off}</td><td>${c.sat}</td><td>${c.ann||''}</td><td class="cnt ${c.work-base===0?'ok':'bad'}">${c.work-base}</td><td class="cnt ${hasAnn(s)&&annLeft(s,MON)<0?'bad':''}">${hasAnn(s)?fmtD(annLeft(s,MON)).replace('일',''):'-'}</td></tr>`}}
   h+=`</tbody><tfoot><tr><td class="nm">확인</td><td></td>`;
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds);if(w===0){h+='<td></td>';continue}
     const ws=dayWarn(ds,MON),o=dayStat(ds,MON);h+=`<td class="${ws.length?'warn':''}" title="${esc(ws.concat(o.offs.length?['쉬는 사람: '+o.offs.join(', ')]:[]).join(' / '))}">${ws.length?'!':(w===6?'':o.offs.length||'')}</td>`}
-  h+=`<td colspan="6"></td></tr></tfoot></table></div>`;
+  h+=`<td colspan="7"></td></tr></tfoot></table></div>`;
   return h;
 }
 function warnings(){
   const info=monthInfo(MON), out=[];
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),w=wd(ds),lab=`${+curYm.slice(5)}/${d}(${DOW[w]})`;for(const x of dayWarn(ds,MON))out.push(`${lab} ${x}`)}
-  for(const s of activeStaff()){const c=countFor(s,MON,info),b=baseFor(s,info,MON);if(c.work!==b)out.push(`${s.name} 근무 ${c.work}일 / 기준 ${b}일`)}
+  for(const s of activeStaff()){const c=countFor(s,MON,info),b=baseFor(s,info,MON);if(c.work!==b)out.push(`${s.name} 근무 ${c.work}일 / 기준 ${b}일`);const l=annLeft(s,MON);if(l!=null&&l<0)out.push(`${s.name} 연차 ${-l}일 초과 (남은 연차보다 많이 씀)`)}
   const care=activeStaff().filter(s=>s.role==='요양보호사'&&!teamOf(s,MON)); if(care.length) out.push(`팀이 없는 요양보호사: ${care.map(s=>s.name).join(', ')} (월 설정에서 지정)`);
   return out;
 }
@@ -505,17 +518,21 @@ function renderStaff(){
   let h=`<div class="card"><h3>직원 ${activeStaff().length}명</h3>
   <p class="hint" style="margin-top:0">직원은 <b>이름 + 비밀번호</b>로 로그인합니다. 비밀번호는 <b>생일 4자리(MMDD)</b>입니다. 직원이 원하면 위쪽 「비밀번호 변경」으로 바꿀 수 있습니다.<br>
   생일은 계정을 만들 때만 쓰고 저장하지 않습니다. 비밀번호를 잊으면 생일 4자리를 넣고 <b>초기화</b>를 누르세요.</p>
-  <div style="overflow:auto"><table class="stf"><tr><th>이름</th><th>직종</th><th>성별</th><th>기본 팀</th><th>하프</th><th>계정</th><th>생일 4자리</th><th></th><th></th></tr>`;
+  <div style="overflow:auto"><table class="stf"><tr><th>이름</th><th>직종</th><th>성별</th><th>기본 팀</th><th>하프</th><th>남은 연차</th><th>계정</th><th>생일 4자리</th><th></th><th></th></tr>`;
   for(const s of STAFF){h+=`<tr style="${s.active===false?'opacity:.45':''}"><td><b>${esc(s.name)}</b></td>
     <td><select data-f="role" data-s="${s.sid}">${ROLES.map(r=>`<option ${r===s.role?'selected':''}>${r}</option>`).join('')}</select></td>
     <td><select data-f="sex" data-s="${s.sid}"><option ${s.sex==='여'?'selected':''}>여</option><option ${s.sex==='남'?'selected':''}>남</option></select></td>
     <td>${s.role==='요양보호사'?`<select data-f="team" data-s="${s.sid}"><option value="">-</option><option value="am" ${s.team==='am'?'selected':''}>오전</option><option value="pm" ${s.team==='pm'?'selected':''}>오후</option></select>`:''}</td>
     <td><input type="checkbox" data-half="${s.sid}" ${s.half?'checked':''} title="하프타임: 빨간날 기본 휴무, 빨간날 근무 시 휴무 2일"></td>
+    <td style="white-space:nowrap"><b>${fmtD(annLeft(s,MON))}</b> <input data-ann="${s.sid}" type="number" step="0.5" min="0" value="${hasAnn(s)?s.annual.left:''}" placeholder="잔여" style="width:58px" title="기준일 잔여일수"><br><span class="hint" style="font-size:11px">${hasAnn(s)?`${esc(s.annual.asOf)} 기준 ${s.annual.left}일 · 이후 사용 ${annUsed(s,MON)}일`:'미등록 (제한 없음)'}</span></td>
     <td>${s.ver?'<span class="badge b-open">있음</span>':'<span class="badge b-ready">없음</span>'}</td>
     <td><input data-bd="${s.sid}" inputmode="numeric" maxlength="4" placeholder="MMDD" style="width:72px"></td>
     <td><button data-mk="${s.sid}">${s.ver?'비밀번호 초기화':'계정 만들기'}</button></td>
     <td><button data-act="${s.sid}">${s.active===false?'재직으로':'퇴사 처리'}</button></td></tr>`}
   h+=`</table></div></div>
+  <div class="card"><h3>연차관리대장 올리기</h3><p class="hint" style="margin-top:0">연차관리대장 엑셀(.xls/.xlsx)을 올리면 직원별 <b>잔여일수</b>와 <b>연차기준일</b>을 읽어 남은 연차를 맞춥니다.
+   기준일 다음날부터 근무표에서 고른 연차가 빠지고, 남은 연차가 1일 미만이면 직원은 연차를 더 고를 수 없습니다. 새 대장을 올리면 그 기준으로 다시 맞춰집니다. 위 표에서 숫자를 직접 고쳐도 됩니다(오늘 기준).</p>
+   <div class="row"><input type="file" id="annFile" accept=".xls,.xlsx"><span id="annLog" class="hint">${ANN_MSG}</span></div></div>
   <div class="card"><h3>계정 일괄 발급</h3><p class="hint" style="margin-top:0">직원 명단(이름 · 성별 · 생년월일 · 직종)을 엑셀이나 문서에서 그대로 복사해 붙여 넣고 <b>일괄 발급</b>을 누르세요.
    이름별로 직종·성별을 맞추고, 계정이 없는 직원은 <b>생일 4자리(MMDD)</b>를 처음 비밀번호로 계정을 만듭니다. 생년월일은 저장하지 않습니다.</p>
    <textarea id="bulk" rows="7" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px" placeholder="강병곤	남(만 35세)	1991.01.22	사회복지사"></textarea>
@@ -525,6 +542,17 @@ function renderStaff(){
   <div class="card"><h3>직원 접속 주소</h3><p><b>${esc(location.origin+location.pathname)}</b></p><p class="hint">이 주소를 직원 단톡방에 공유하세요. 휴대폰에서 열고 「홈 화면에 추가」하면 앱처럼 쓸 수 있습니다.</p></div>`;
   return h;
 }
+const ymdOf=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+// 연차관리대장(.xls/.xlsx): '직원명'·'잔여일수' 열을 찾아 읽음. "7일\n(56시간)" → 7, "4.5일" → 4.5
+function parseAnnualBook(u8){if(!window.XLSX)throw new Error('엑셀 도구를 불러오지 못했습니다');
+  const wb=XLSX.read(u8,{type:'array'}),rows=[];let asOf=ymdOf(new Date());const num=v=>{const m=/(-?\d+(?:\.\d+)?)\s*일/.exec(String(v??''))||/^\s*(-?\d+(?:\.\d+)?)\s*$/.exec(String(v??''));return m?+m[1]:null};
+  for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});let iN=-1,iL=-1,iG=-1,iU=-1;
+    for(const r of a){const line=r.join(' ');const m=/연차기준일\s*:?\s*(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(line);if(m)asOf=`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+      const h=r.map(x=>String(x).replace(/\s/g,''));
+      if(h.includes('직원명')&&h.some(x=>/잔여/.test(x))){iN=h.indexOf('직원명');iL=h.findIndex(x=>/잔여/.test(x));iG=h.findIndex(x=>/발생/.test(x));iU=h.findIndex(x=>/사용/.test(x));continue}
+      if(iN<0)continue;const name=String(r[iN]||'').replace(/\s/g,''),left=num(r[iL]);
+      if(/^[가-힣]{2,5}$/.test(name)&&left!=null)rows.push({name,left,gen:iG>=0?num(r[iG]):null,used:iU>=0?num(r[iU]):null})}}
+  return {asOf,rows}}
 function normRole(r){r=r||'';if(/운전/.test(r))return '운전원';if(/시설장/.test(r))return '시설장';for(const x of ROLES)if(r.includes(x))return x;if(/조리/.test(r))return '조리원';return ''}
 function parseBulk(txt){const out=[];for(const line of txt.split(/\n/)){const t=line.trim();if(!t||/직원성명|성명/.test(t))continue;
   const m=/^([가-힣]{2,5})\s+(남|여)(?:\s*\([^)]*\))?\s+(\d{4})[.\-\/ ]?(\d{1,2})[.\-\/ ]?(\d{1,2})\.?\s*(.*)$/.exec(t.replace(/\t/g,' '));if(!m)continue;
@@ -550,6 +578,15 @@ function bindStaff(){
   document.querySelectorAll('[data-f]').forEach(el=>el.onchange=()=>saveList(l=>{const s=l.find(x=>x.sid===el.dataset.s);s[el.dataset.f]=el.value}));
   document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>saveList(l=>{const s=l.find(x=>x.sid===b.dataset.act);s.active=s.active===false}));
   document.querySelectorAll('[data-half]').forEach(b=>b.onchange=()=>saveList(l=>{const s=l.find(x=>x.sid===b.dataset.half);s.half=b.checked}));
+  document.querySelectorAll('[data-ann]').forEach(b=>b.onchange=()=>saveList(l=>{const s=l.find(x=>x.sid===b.dataset.ann);
+    if(b.value==='')delete s.annual;else s.annual={left:+b.value,asOf:ymdOf(new Date())}}));
+  $('annFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const log=$('annLog');
+    try{const r=parseAnnualBook(new Uint8Array(await f.arrayBuffer()));if(!r.rows.length)return toast('잔여일수를 읽지 못했습니다');
+      const miss=[];let ok=0;
+      await saveList(l=>{for(const x of r.rows){const s=l.find(y=>y.name===x.name);if(!s){miss.push(x.name);continue}s.annual={left:x.left,asOf:r.asOf,gen:x.gen,used:x.used};ok++}});
+      ANN_MSG=`${esc(r.asOf)} 기준 <b>${ok}명</b> 반영${miss.length?` · 직원 목록에 없는 이름: ${esc(miss.join(', '))}`:''}`;render();toast(`남은 연차 ${ok}명 반영`)}
+    catch(err){console.error(err);toast('파일을 읽지 못했습니다: '+(err.message||err))}
+    e.target.value=''};
   $('nAdd').onclick=async()=>{const name=$('nName').value.trim();if(!name)return;const sid=await keyOf(name);if(STAFF.some(s=>s.sid===sid))return toast('이미 있는 이름입니다');
     await saveList(l=>l.push({sid,name,role:$('nRole').value,sex:$('nSex').value,team:'',active:true,ver:0}));toast(`${name} 추가`)};
   document.querySelectorAll('[data-mk]').forEach(b=>b.onclick=async()=>{const sid=b.dataset.mk,bd=(document.querySelector(`[data-bd="${sid}"]`).value||'').trim();
