@@ -364,6 +364,8 @@ function annUsed(s,curM){if(!hasAnn(s))return 0;const asOf=s.annual.asOf||'0000'
 function annLeft(s,curM){return hasAnn(s)?Math.round((s.annual.left-annUsed(s,curM))*10)/10:null}
 const fmtD=x=>x==null?'-':(Number.isInteger(x)?x:x.toFixed(1))+'일';
 // 휴무(B)·연차(Y) 신청 가능 여부 — 선착순
+// 요양팀 휴무 인원: 평일 오전·오후 각 1명, 법정공휴일(빨간날)은 각 2명
+const careBCap=(ds,m)=>holidays(m).has(ds)?2:1;
 function canSet(s,ds,m,code){
   // 개인: 연차는 남은 연차 일수만큼만 (1일 이상 남아야 사용 가능)
   if(code==='Y'&&hasAnn(s)){const l=annLeft(s,m);if(l<1)return `남은 연차가 없어요 (${fmtD(l)})`}
@@ -375,7 +377,7 @@ function canSet(s,ds,m,code){
   if(code==='B'){const info=monthInfo(m),c=countFor(s,m,info);if(c.work-baseFor(s,info,m)<=0)return '휴무를 다 골랐어요 (남은 휴무 0일)'}
   if(g==='care'){
     if(code==='B'){const t=teamOf(s,m);if(!t)return '요양팀(오전/오후)이 정해지지 않았어요. 관리자에게 문의하세요';
-      if(others.some(x=>teamOf(x,m)===t&&cell(x)==='B'))return `${t==='am'?'오전':'오후'} 요양팀 휴무 1/1 마감`}
+      const cap=careBCap(ds,m);if(others.filter(x=>teamOf(x,m)===t&&cell(x)==='B').length>=cap)return `${t==='am'?'오전':'오후'} 요양팀 휴무 ${cap}/${cap} 마감`}
     if(code==='Y'&&others.some(x=>cell(x)==='Y'))return '요양팀 연차 1/1 마감';
     return ''}
   if(g==='admin'){if(code==='B'&&others.some(x=>cell(x)==='B'))return '행정팀 휴무 1/1 마감';if(code==='Y'&&others.some(x=>cell(x)==='Y'))return '행정팀 연차 1/1 마감';return ''}
@@ -436,7 +438,7 @@ function renderMe(){
     else if(isHalf(s)&&hol){if(v==='W'){cls='w';st='출근';sl='빨간날 근무 · 휴무 +2'}else{cls='off';st='휴무';sl='하프 · 빨간날'}}
     else{if(v==='B'){cls='b';st='휴무'}else if(v==='Y'){cls='y';st='연차'}else if(v==='E'){cls='y';st='경조사'}else if(isHalfDay(v)){cls='hf';st=LV_KIND[v]}else{cls='w';st='출근'}
       const o=dayStat(ds,MON),t=teamOf(s,MON);
-      sl=g==='care'?`휴 ${t?o[t]:0}/1 · 연 ${o.careY}/1`:g==='admin'?`휴 ${o.adminB}/1 · 연 ${o.adminY}/1`:(g==='cook'||g==='nurse')?`쉼 ${g==='cook'?o.cookAbs:o.nurseAbs}/1`:'';
+      sl=g==='care'?`휴 ${t?o[t]:0}/${careBCap(ds,MON)} · 연 ${o.careY}/1`:g==='admin'?`휴 ${o.adminB}/1 · 연 ${o.adminY}/1`:(g==='cook'||g==='nurse')?`쉼 ${g==='cook'?o.cookAbs:o.nurseAbs}/1`:'';
       const tw=teamOffs(s,ds,MON); if(tw.length) who=tw.map(x=>`${x.name}(${x.v==='B'?'휴':x.v==='Y'?'연':x.v==='E'?'경':'반'})`).join(' ');
       if(isLeave(v)){const L=lvs[`${s.sid}_${ds}`];const stt=L?L.status:'대기';lv=`<span class="lv lv-${stt}">결재 ${stt}</span>`}
       if(v===''){const wb=canSet(s,ds,MON,'B'),wy=canSet(s,ds,MON,'Y'),team=x=>x&&!/남은 휴무|남은 연차/.test(x);
@@ -698,7 +700,7 @@ function bindYear(){
 // ---------- 관리자: 통합 근무표 (팀별로 묶어서) ----------
 function dayWarn(ds,m){const k=kindOf(ds,m),o=dayStat(ds,m),out=[];if(k==='sun'||k==='closed')return out;
   if(k==='sat'){if(o.adminIn<1)out.push('행정 출근 없음');if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
-  if(o.am>1)out.push(`오전 요양 휴무 ${o.am}명`);if(o.pm>1)out.push(`오후 요양 휴무 ${o.pm}명`);if(o.careY>1)out.push(`요양 연차 ${o.careY}명`);
+  const cc=careBCap(ds,m);if(o.am>cc)out.push(`오전 요양 휴무 ${o.am}명`);if(o.pm>cc)out.push(`오후 요양 휴무 ${o.pm}명`);if(o.careY>1)out.push(`요양 연차 ${o.careY}명`);
   if(o.adminB>1)out.push(`행정 휴무 ${o.adminB}명`);if(o.adminY>1)out.push(`행정 연차 ${o.adminY}명`);if(o.adminIn<2)out.push(`행정 출근 ${o.adminIn}명`);if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
 function gridTable(admin){
   const info=monthInfo(MON); const cols=info.nd+9;
@@ -788,7 +790,7 @@ function renderMonth(){
     <div class="row" style="margin-top:12px"><label>평일 공휴일(빨간날)</label><input id="hol" value="${esc(hol.join(', '))}" style="flex:1;min-width:260px" placeholder="2026-12-25, …"></div>
     <p class="hint">공휴일은 기준 근무일수에서 빠지지만 센터는 정상 운영합니다(그날 근무하면 근무일수에 포함). 대체공휴일·선거일은 꼭 확인해 주세요.</p>
     <div class="row"><label>조리원 추가 근무일</label><input id="cx" type="number" value="${m.cookExtra??2}" style="width:70px"></div></div>
-  <div class="card"><h3>요양보호사 오전·오후팀 (이 달)</h3><p class="hint" style="margin-top:0">하루 기준(선착순): 요양팀 휴무 오전 1명·오후 1명 + 요양 연차 1명 · 행정팀 휴무 1명까지 · 조리팀·간호팀은 최소 1명 출근 (월~토)<br>오른쪽 <b>하프(4시간)</b>을 체크하면 하프타임 근무자가 됩니다 (빨간날 기본 휴무 · 연차 4시간 · 반차 2시간).</p>
+  <div class="card"><h3>요양보호사 오전·오후팀 (이 달)</h3><p class="hint" style="margin-top:0">하루 기준(선착순): 요양팀 휴무 오전 1명·오후 1명(법정공휴일은 각 2명) + 요양 연차 1명 · 행정팀 휴무 1명까지 · 조리팀·간호팀은 최소 1명 출근 (월~토)<br>오른쪽 <b>하프(4시간)</b>을 체크하면 하프타임 근무자가 됩니다 (빨간날 기본 휴무 · 연차 4시간 · 반차 2시간).</p>
     <table class="stf">${care.map(s=>{const t=teamOf(s,MON);return `<tr><td><b>${esc(s.name)}</b> <span class="hint">${s.sex}</span></td><td><span class="seg" data-team="${s.sid}"><button data-v="am" class="${t==='am'?'on':''}">오전팀</button><button data-v="pm" class="${t==='pm'?'on':''}">오후팀</button></span></td><td><label style="display:inline-flex;align-items:center;gap:5px;font-size:14px;${s.half?'color:var(--g);font-weight:700':''}"><input type="checkbox" data-mhalf="${s.sid}" ${s.half?'checked':''}> 하프(4시간)</label></td></tr>`}).join('')}</table>
     <p class="hint">오전팀 ${care.filter(s=>teamOf(s,MON)==='am').length}명 · 오후팀 ${care.filter(s=>teamOf(s,MON)==='pm').length}명</p></div>
   <div class="card"><h3>신청 상태</h3><div class="row">${['준비','신청중','마감','확정'].map(x=>`<button data-st="${x}" class="${(m.status||'')===x?'p':''}">${x}</button>`).join('')}</div>
