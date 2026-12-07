@@ -226,8 +226,8 @@ async function boot(em){
     tab='me';
     // 첫 로그인 비밀번호 변경 강제 없음 (원하면 위의 「비밀번호 변경」으로 바꿀 수 있음)
     // 신청중이거나 확정된 가장 가까운 달
-    const qs=await D.months().get(); const ms=qs.docs.map(d=>({ym:d.id,...d.data()})).filter(m=>m.status&&m.status!=='준비').sort((a,b)=>a.ym<b.ym?-1:1);
-    const open=ms.filter(m=>m.status==='신청중'); curYm=(open[0]||ms[ms.length-1]||{ym:ymOf(new Date())<START_YM?START_YM:ymOf(new Date())}).ym;
+    const qs=await D.months().get(); const ms=qs.docs.map(d=>({ym:d.id,...d.data()})).filter(m=>m.status&&(m.status!=='준비'||trialOn(m.ym))).sort((a,b)=>a.ym<b.ym?-1:1);
+    const open=ms.filter(m=>m.status==='신청중'||trialOn(m.ym)); curYm=(open[0]||ms[ms.length-1]||{ym:ymOf(new Date())<START_YM?START_YM:ymOf(new Date())}).ym;
   }
   watchMonth();
   $('pwBtn').onclick=()=>openPwChange(false);
@@ -235,11 +235,25 @@ async function boot(em){
 // ---------- 매달 20일 0시(한국시간)에 다음 달 휴무 신청 자동 열기 ----------
 // 서버 없이 동작: 직원·관리자 누구든 페이지를 열면(또는 열어 둔 상태로 1분마다) 확인해서 열어 줌
 const OPEN_DAY=20;
+// ---------- 테스트 기간: 정해진 시각 전까지는 미리 써 보는 용도, 그 시각에 모두 지우고 진짜 신청 시작 ----------
+const TRIALS={'2027-01':Date.UTC(2026,11,19,15,0,0)}; // 2026-12-20 0시(한국시간)
+const trialOn=ym=>!!TRIALS[ym]&&Date.now()<TRIALS[ym];
+const isOpenM=(ym,m)=>!!m&&(m.status==='신청중'||trialOn(ym));
+function trialBanner(ym){if(!trialOn(ym))return '';const d=new Date(TRIALS[ym]+9*3600e3);
+  return `<div class="card" style="background:#fff8e1;border:2px solid #f0c24b"><b style="font-size:16px">🧪 ${+ym.slice(5)}월 근무표는 지금 테스트 기간이에요</b><br>
+  <span style="font-size:14px">마음껏 눌러 보며 연습하세요. <b>${d.getUTCMonth()+1}월 ${d.getUTCDate()}일 0시</b>에 고른 휴무·연차·반차·교환·결재가 <b>모두 지워지고</b> 그때부터 진짜 선착순 신청이 시작됩니다.</span></div>`}
+async function trialReset(){
+  for(const ym in TRIALS){if(Date.now()<TRIALS[ym])continue;
+    await fs.runTransaction(async tx=>{const ref=D.mon(ym),snap=await tx.get(ref);if(!snap.exists)return;const m=snap.data();if(m.trialResetAt)return;
+      tx.update(ref,{cells:rotationCells(ym,{...m,cells:{}}),rotVer:ROT_VER,leaves:{},swaps:{},submitted:{},status:'신청중',trialResetAt:new Date().toISOString()})})}
+}
 function kstNow(){const k=new Date(Date.now()+9*3600e3);return {y:k.getUTCFullYear(),m:k.getUTCMonth()+1,d:k.getUTCDate()}}
 function openYmNow(){const k=kstNow();if(k.d<OPEN_DAY)return null;const ym=ymOf(new Date(k.y,k.m,1));return ym<START_YM?null:ym}
 function openDateOf(ym){const [y,m]=ym.split('-').map(Number);const p=new Date(y,m-2,1);return `${p.getMonth()+1}월 ${OPEN_DAY}일 0시`}
 function holOf(ym,m){return (m&&m.holidays)||(KR_HOL[ym.slice(0,4)]||[]).filter(d=>d.startsWith(ym))}
 async function autoOpen(){
+  if(!STAFF.length){const st=await D.staff().get();STAFF=(st.data()||{}).staff||[]}
+  if(STAFF.length) try{await trialReset()}catch(e){console.warn('trialReset',e)}
   const ym=openYmNow(); if(!ym) return;
   if(!STAFF.length){const st=await D.staff().get();STAFF=(st.data()||{}).staff||[]}
   if(!STAFF.length) return;
@@ -391,10 +405,10 @@ function renderMe(){
   const s=meStaff(); if(!s) return `<div class="card">직원 정보를 찾지 못했습니다. 관리자에게 문의해 주세요.</div>`;
   const g=groupOf(s);
   $('who').textContent=`${s.name}${isHalf(s)?'(하프)':''} · ${g==='care'?(teamOf(s,MON)==='am'?'요양팀 오전':teamOf(s,MON)==='pm'?'요양팀 오후':'요양팀'):GROUP_LABEL[g]}`;
-  if(!MON||MON.status==='준비') return monthBar()+`<div class="card">${+curYm.slice(5)}월 휴무 신청은 <b>${openDateOf(curYm)}</b>에 자동으로 열립니다.<br><span class="hint">위쪽 「1년 달력」에서 기본 근무(출근일·토요일)를 미리 볼 수 있어요.</span></div>`+myLeavesCard(s);
+  if(!MON||(MON.status==='준비'&&!trialOn(curYm))) return monthBar()+`<div class="card">${+curYm.slice(5)}월 휴무 신청은 <b>${openDateOf(curYm)}</b>에 자동으로 열립니다.<br><span class="hint">위쪽 「1년 달력」에서 기본 근무(출근일·토요일)를 미리 볼 수 있어요.</span></div>`+myLeavesCard(s);
   const info=monthInfo(MON), base=baseFor(s,info,MON), c=countFor(s,MON,info), rest=c.work-base;
-  const editable=MON.status==='신청중';
-  let h=monthBar()+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄여 주세요)'}</span></div>${hasAnn(s)?`<div class="kpi ${annLeft(s,MON)<.5?'bad':''}"><b>${fmtD(annLeft(s,MON))}</b><span>남은 연차</span></div>`:''}</div>`;
+  const editable=isOpenM(curYm,MON);
+  let h=monthBar()+trialBanner(curYm)+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄여 주세요)'}</span></div>${hasAnn(s)?`<div class="kpi ${annLeft(s,MON)<.5?'bad':''}"><b>${fmtD(annLeft(s,MON))}</b><span>남은 연차</span></div>`:''}</div>`;
   h+=swapCard(s,editable);
   h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>휴무 <b>${c.off}일</b> · 연차 <b>${c.ann}일</b>${c.halfDay?` · 반차 <b>${c.halfDay}번</b>`:''} · 토요근무 <b>${c.sat}일</b></span>
     ${editable?`<span class="badge b-open">누르는 즉시 저장·반영</span>`:`<span class="badge ${STAT[MON.status]}">${MON.status==='확정'?'확정된 근무표':'신청 마감'}</span>`}</div>
@@ -427,7 +441,7 @@ function bindMe(){
   bindMonthBar();
   const s=meStaff(); if(!s||!MON) return;
   bindSwaps();
-  if(MON.status!=='신청중') return;
+  if(!isOpenM(curYm,MON)) return;
   document.querySelectorAll('.dc[data-d]').forEach(el=>el.onclick=()=>{const ds=el.dataset.d,k=kindOf(ds,MON);
     if(k==='sun'||k==='closed') return; if(k==='sat') return toast('토요일·명절 전후 근무는 팀 순서로 정해져 있어요. 바꾸려면 관리자에게 말씀해 주세요');
     pickDay(ds)});
@@ -468,7 +482,7 @@ async function setMine(ds,code,reason){
   const s=meStaff();
   try{
     const msg=await fs.runTransaction(async tx=>{
-      const snap=await tx.get(D.mon(curYm)); const m=snap.data(); if(!m||m.status!=='신청중') return '신청 기간이 아닙니다';
+      const snap=await tx.get(D.mon(curYm)); const m=snap.data(); if(!isOpenM(curYm,m)) return '신청 기간이 아닙니다';
       const cur=cellsOf(s.sid,m)[ds]||'', key=`${s.sid}_${ds}`, L=(m.leaves||{})[key];
       if(cur===code&&!(isLeave(code)&&reason!==undefined&&L&&L.status==='대기'&&L.reason!==reason)) return '';
       if(isLeave(cur)&&L&&L.status==='승인') return '결재 승인된 휴가는 바꿀 수 없어요';
@@ -513,7 +527,7 @@ function bindSwaps(){
     await D.mon(curYm).update({[`swaps.${b.dataset.swno}.status`]:x.from===s.sid?'취소':'거절',[`swaps.${b.dataset.swno}.decAt`]:new Date().toISOString()});toast('처리했어요')});
   document.querySelectorAll('[data-swok]').forEach(b=>b.onclick=async()=>{const id=b.dataset.swok;
     try{const msg=await fs.runTransaction(async tx=>{const m=(await tx.get(D.mon(curYm))).data();const x=(m.swaps||{})[id];
-      if(!m||m.status!=='신청중')return '신청 기간이 아닙니다'; if(!x||x.status!=='요청')return '이미 처리된 요청이에요';
+      if(!isOpenM(curYm,m))return '신청 기간이 아닙니다'; if(!x||x.status!=='요청')return '이미 처리된 요청이에요';
       const c=(sid,d)=>cellsOf(sid,m)[d]||'';
       if(c(x.to,x.want)!=='B')return '내 그날 휴무가 이미 바뀌었어요';
       if(x.give&&(c(x.from,x.give)!=='B'||c(x.to,x.give)))return '맞바꿀 날 상태가 바뀌어서 교환할 수 없어요';
@@ -700,7 +714,7 @@ function warnings(){
 function renderGrid(){
   if(!MON) return monthBar(true)+`<div class="card">이 달 근무표가 아직 없습니다. <b>월 설정</b>에서 만들어 주세요. <button class="p" id="goMonth">월 설정으로</button></div>`;
   const info=monthInfo(MON), sub=activeStaff().filter(s=>countFor(s,MON,info).work===baseFor(s,info,MON)).length, w=warnings();
-  let h=monthBar(true)+`<div class="kpis noprint"><div class="kpi"><b>${sub}/${activeStaff().length}</b><span>휴무 다 고른 직원</span></div><div class="kpi"><b>${info.base}일</b><span>기준 근무 (조리원 +${MON.cookExtra??2})</span></div><div class="kpi ${w.length?'bad':'ok'}"><b>${w.length}</b><span>확인할 항목</span></div></div>
+  let h=monthBar(true)+`<div class="noprint">${trialBanner(curYm)}</div>`+`<div class="kpis noprint"><div class="kpi"><b>${sub}/${activeStaff().length}</b><span>휴무 다 고른 직원</span></div><div class="kpi"><b>${info.base}일</b><span>기준 근무 (조리원 +${MON.cookExtra??2})</span></div><div class="kpi ${w.length?'bad':'ok'}"><b>${w.length}</b><span>확인할 항목</span></div></div>
   <div class="row noprint" style="margin-bottom:10px"><span class="hint">칸을 누르면 바뀝니다: 평일 출→휴→연→오전반차→오후반차→출 / 토요일·명절 전후 -↔출 · 점선 = 결재 대기 (관리자는 제한 없이 고칠 수 있음). 맨 아래 「!」는 기준 위반, 숫자는 쉬는 사람 수(마우스를 올리면 이름)</span>
    <span style="margin-left:auto"></span><button id="xls">엑셀 저장</button><button id="prt">A4 출력</button>
    ${MON.status!=='확정'?'<button class="p" id="confirm">근무표 확정 · 송영표 반영</button>':'<button id="reconfirm">송영표에 다시 반영</button><button id="unconfirm">확정 풀기</button>'}</div>
