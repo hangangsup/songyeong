@@ -218,7 +218,7 @@ async function boot(em){
   unsub.forEach(f=>f());unsub=[];
   try{await autoOpen()}catch(e){console.warn('autoOpen',e)}
   clearInterval(boot.t); boot.t=setInterval(()=>autoOpen().catch(e=>console.warn(e)),60000);
-  unsub.push(D.staff().onSnapshot(s=>{STAFF=(s.data()||{}).staff||[];render()}));
+  unsub.push(D.staff().onSnapshot(s=>{STAFF=(s.data()||{}).staff||[];render();migrateRot()}));
   unsub.push(D.months().onSnapshot(q=>{ALLM={};q.docs.forEach(d=>ALLM[d.id]=d.data());render();migrateRot()},e=>console.warn(e)));
   if(IS_ADMIN){
     $('ttl').textContent='근무관리 · 관리자'; $('who').textContent='관리자'; $('pwBtn').classList.add('hide');
@@ -272,11 +272,11 @@ async function autoOpen(){
 }
 // 토요일 팀 구성이 바뀌면(ROT_VER 올림) 이미 만든 달의 토요근무 칸을 새 팀으로 다시 넣음 (확정된 달은 그대로)
 const ROT_VER=3;
-async function migrateRot(){if(migrateRot.busy||!STAFF.length)return;migrateRot.busy=true;
+async function migrateRot(){if(!STAFF.length)return;if(migrateRot.busy){migrateRot.again=true;return}migrateRot.busy=true;migrateRot.again=false;
   try{for(const ym in ALLM){const m=ALLM[ym];if(!m||(m.rotVer||1)>=ROT_VER||m.status==='확정')continue;
     await fs.runTransaction(async tx=>{const r=D.mon(ym),cur=(await tx.get(r)).data();if(!cur||(cur.rotVer||1)>=ROT_VER||cur.status==='확정')return;
       tx.update(r,{cells:rotationCells(ym,cur),rotVer:ROT_VER})})}}
-  catch(e){console.warn('migrateRot',e)} migrateRot.busy=false}
+  catch(e){console.warn('migrateRot',e)} migrateRot.busy=false; if(migrateRot.again)migrateRot()}
 function watchMonth(){if(watchMonth.u)watchMonth.u();watchMonth.u=D.mon(curYm).onSnapshot(s=>{MON=s.exists?s.data():null;render()})}
 async function seedStaff(){const out=[];for(const [name,role,sex] of SEED){out.push({sid:await keyOf(name),name,role,sex,team:'',active:true,ver:0})}return out}
 function meStaff(){return STAFF.find(s=>s.sid===(ME&&ME.key))}
