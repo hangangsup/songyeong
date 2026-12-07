@@ -271,7 +271,7 @@ async function autoOpen(){
   });
 }
 // 토요일 팀 구성이 바뀌면(ROT_VER 올림) 이미 만든 달의 토요근무 칸을 새 팀으로 다시 넣음 (확정된 달은 그대로)
-const ROT_VER=2;
+const ROT_VER=3;
 async function migrateRot(){if(migrateRot.busy||!STAFF.length)return;migrateRot.busy=true;
   try{for(const ym in ALLM){const m=ALLM[ym];if(!m||(m.rotVer||1)>=ROT_VER||m.status==='확정')continue;
     await fs.runTransaction(async tx=>{const r=D.mon(ym),cur=(await tx.get(r)).data();if(!cur||(cur.rotVer||1)>=ROT_VER||cur.status==='확정')return;
@@ -330,8 +330,8 @@ function groupOf(s){if(s.role==='요양보호사')return 'care';for(const g in G
   if(s.role==='조리원')return 'cook';if(['간호조무사','물리치료사'].includes(s.role))return 'nurse';if(s.role==='운전원')return 'driver';return 'admin'}
 function rowGroup(s,m){const g=groupOf(s);if(g!=='care')return g;const t=teamOf(s,m);return t?'care'+t:'care'}
 // 토요일 로테이션 (A→B→C→D 순서, 2027-01-02 첫 토요일이 A팀)
-const SAT_ROT=[['A',['최연우','장원순','박종주','김효남','이수진','강후남']],['B',['강병곤','김명현','김지훈','배지현','전옥경','강후남']],
-  ['C',['조원하','장원순','김효남','현옥례','김지훈','김인자']],['D',['강병곤','김명현','현옥례','노대호','전옥경','김인자']]];
+const SAT_ROT=[['A',['조원하','장원순','김효남','현옥례','김지훈','김인자']],['B',['강병곤','김명현','김지훈','배지현','전옥경','강후남']],
+  ['C',['최연우','장원순','박종주','김효남','이수진','강후남']],['D',['강병곤','김명현','현옥례','노대호','전옥경','김인자']]];
 const ROT_ANCHOR='2027-01-02';
 function rotOf(ds){const n=Math.round((new Date(ds+'T00:00:00')-new Date(ROT_ANCHOR+'T00:00:00'))/(7*864e5));return SAT_ROT[((n%4)+4)%4]}
 function rotationCells(ym,m){const cells=JSON.parse(JSON.stringify((m&&m.cells)||{}));const nd=daysIn(ym);
