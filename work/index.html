@@ -154,6 +154,10 @@ const CENTER_KEY='hangang', CENTER_NAME='한강숲데이케어센터', ADMIN_ID=
 const DOMAIN=window.LOGIN_EMAIL_DOMAIN||'hangangsup.app';
 const DOW=['일','월','화','수','목','금','토'];
 const EMBED=/[?&]embed=1/.test(location.search), START_YM='2027-01'; // 2027년 1월부터 사용
+// 새 버전이 올라오면 열려 있는 화면도 1분 안에 저절로 새로고침
+const WBUILD='20261207112414';
+setInterval(async()=>{try{if(document.querySelector('.modal'))return;const src=window.APP_SRC||location.pathname;const t=await (await fetch(src+(src.includes('?')?'&':'?')+'wb='+Date.now(),{cache:'no-store'})).text();
+  const m=t.match(/const WBUILD='(\d+)'/);if(m&&m[1]!==WBUILD)location.reload()}catch(e){}},60000);
 if(EMBED) document.documentElement.classList.add('embed');
 // 공휴일 (월~금 빨간날은 기준 근무일수에서 빠지지만 센터는 운영). 관리자가 월 설정에서 고칠 수 있습니다.
 const KR_HOL={
