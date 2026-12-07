@@ -784,8 +784,8 @@ function renderMonth(){
     <div class="row" style="margin-top:12px"><label>평일 공휴일(빨간날)</label><input id="hol" value="${esc(hol.join(', '))}" style="flex:1;min-width:260px" placeholder="2026-12-25, …"></div>
     <p class="hint">공휴일은 기준 근무일수에서 빠지지만 센터는 정상 운영합니다(그날 근무하면 근무일수에 포함). 대체공휴일·선거일은 꼭 확인해 주세요.</p>
     <div class="row"><label>조리원 추가 근무일</label><input id="cx" type="number" value="${m.cookExtra??2}" style="width:70px"></div></div>
-  <div class="card"><h3>요양보호사 오전·오후팀 (이 달)</h3><p class="hint" style="margin-top:0">하루 기준(선착순): 요양팀 휴무 오전 1명·오후 1명 + 요양 연차 1명 · 행정팀 휴무 1명까지 · 조리팀·간호팀은 최소 1명 출근 (월~토)</p>
-    <table class="stf">${care.map(s=>{const t=teamOf(s,MON);return `<tr><td><b>${esc(s.name)}</b> <span class="hint">${s.sex}</span></td><td><span class="seg" data-team="${s.sid}"><button data-v="am" class="${t==='am'?'on':''}">오전팀</button><button data-v="pm" class="${t==='pm'?'on':''}">오후팀</button></span></td></tr>`}).join('')}</table>
+  <div class="card"><h3>요양보호사 오전·오후팀 (이 달)</h3><p class="hint" style="margin-top:0">하루 기준(선착순): 요양팀 휴무 오전 1명·오후 1명 + 요양 연차 1명 · 행정팀 휴무 1명까지 · 조리팀·간호팀은 최소 1명 출근 (월~토)<br>오른쪽 <b>하프(4시간)</b>을 체크하면 하프타임 근무자가 됩니다 (빨간날 기본 휴무 · 연차 4시간 · 반차 2시간).</p>
+    <table class="stf">${care.map(s=>{const t=teamOf(s,MON);return `<tr><td><b>${esc(s.name)}</b> <span class="hint">${s.sex}</span></td><td><span class="seg" data-team="${s.sid}"><button data-v="am" class="${t==='am'?'on':''}">오전팀</button><button data-v="pm" class="${t==='pm'?'on':''}">오후팀</button></span></td><td><label style="display:inline-flex;align-items:center;gap:5px;font-size:14px;${s.half?'color:var(--g);font-weight:700':''}"><input type="checkbox" data-mhalf="${s.sid}" ${s.half?'checked':''}> 하프(4시간)</label></td></tr>`}).join('')}</table>
     <p class="hint">오전팀 ${care.filter(s=>teamOf(s,MON)==='am').length}명 · 오후팀 ${care.filter(s=>teamOf(s,MON)==='pm').length}명</p></div>
   <div class="card"><h3>신청 상태</h3><div class="row">${['준비','신청중','마감','확정'].map(x=>`<button data-st="${x}" class="${(m.status||'')===x?'p':''}">${x}</button>`).join('')}</div>
     <p class="hint" style="color:#1f6b4f;font-weight:700">매달 ${OPEN_DAY}일 0시에 다음 달이 자동으로 「신청중」이 됩니다. (${+curYm.slice(5)}월 → ${openDateOf(curYm)}${MON&&MON.autoOpened?' · 자동으로 열림':''})</p><p class="hint">• <b>신청중</b>: 직원이 비번·토요일을 선착순으로 고를 수 있음 • <b>마감</b>: 직원 수정 불가, 관리자만 조정 • <b>확정</b>: 직원에게 확정표 공개 + 송영표 직원출근표에 반영</p>
@@ -807,6 +807,9 @@ function bindMonth(){
   $('hol').onchange=e=>save({holidays:e.target.value.split(/[,\s]+/).map(x=>x.trim()).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))});
   $('cx').onchange=e=>save({cookExtra:+e.target.value||0});
   document.querySelectorAll('[data-team] button').forEach(b=>b.onclick=()=>save({[`teams.${b.parentNode.dataset.team}`]:b.dataset.v}));
+  // 하프타임(4시간 근무) — 직원 정보에 저장되어 모든 달에 적용 (직원·계정 탭의 하프타임 칸과 같음)
+  document.querySelectorAll('[data-mhalf]').forEach(el=>el.onchange=async()=>{const list=JSON.parse(JSON.stringify(STAFF));const st=list.find(x=>x.sid===el.dataset.mhalf);st.half=el.checked;
+    await D.staff().set({staff:list});toast(`${st.name} 하프타임 ${el.checked?'설정':'해제'}`)});
   document.querySelectorAll('[data-st]').forEach(b=>b.onclick=async()=>{const st=b.dataset.st;if(st==='확정'){tab='grid';render();return toast('통합 근무표에서 「근무표 확정」을 눌러 주세요')}await save({status:st});toast(`${st} 상태로 바꿨습니다`)});
   const c=$('create'); if(c) c.onclick=()=>save({});
   const dates=v=>v.split(/[,\s]+/).map(x=>x.trim()).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&x.startsWith(curYm));
