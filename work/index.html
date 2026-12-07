@@ -578,20 +578,26 @@ let LV_FILTER='all', LV_YM='';
 function renderLeaves(){
   const all=allLeaves(), yms=[...new Set(all.map(x=>x.ym))].sort();
   let list=all.filter(x=>(LV_FILTER==='all'||x.status===LV_FILTER)&&(!LV_YM||x.ym===LV_YM));
-  return `<div class="card"><h3>연차·반차·경조사 휴가원</h3><p class="hint" style="margin-top:0">직원이 신청한 연차·반차와 결재 상태입니다. 결재는 ${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 할 수 있고, 여기서는 확인과 <b>휴가신청서(A4) 출력 · PDF 다운로드</b>를 할 수 있습니다.</p>
+  return `<div class="card"><h3>연차·반차·경조사 휴가원</h3><p class="hint" style="margin-top:0">직원이 신청한 연차·반차와 결재 상태입니다. 결재는 ${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 할 수 있고, 여기서는 확인과 <b>휴가신청서(A4) 출력 · PDF 다운로드 · 삭제</b>를 할 수 있습니다. 삭제하면 그날은 다시 출근으로 바뀝니다.</p>
     <div class="row noprint"><select id="lvF">${[['all','전체'],['대기','결재 대기'],['승인','승인'],['반려','반려']].map(([v,l])=>`<option value="${v}" ${LV_FILTER===v?'selected':''}>${l}</option>`).join('')}</select>
     <select id="lvY"><option value="">모든 달</option>${yms.map(y=>`<option ${LV_YM===y?'selected':''}>${y}</option>`).join('')}</select>
     <span class="hint">${list.length}건 (대기 ${all.filter(x=>x.status==='대기').length} · 승인 ${all.filter(x=>x.status==='승인').length})</span><span style="margin-left:auto"></span>
     <button id="lvPrintAll">보이는 승인분 모두 출력</button></div></div>
    <div class="card"><div style="overflow:auto"><table class="lvt"><tr><th>직원</th><th>날짜</th><th>종류</th><th>사유</th><th>상태</th><th>결재일</th><th></th></tr>
    ${list.map(x=>`<tr><td><b>${esc(x.name)}</b> <span class="hint">${esc(x.role||'')}</span></td><td>${dLabel(x.ds)}</td><td>${esc(kindTxt(x))}</td><td>${esc(x.reason||'-')}</td><td><span class="lb ${x.status}">${x.status}</span>${x.note?` <span class="hint">${esc(x.note)}</span>`:''}</td><td class="hint">${x.decAt?x.decAt.slice(0,10):''}</td>
-     <td style="white-space:nowrap">${x.status==='승인'?`<button data-pr="${x.ym}|${x.key}">출력</button> <button data-pdf="${x.ym}|${x.key}">PDF</button>`:''}</td></tr>`).join('')||'<tr><td class="hint">없음</td></tr>'}</table></div></div>`;
+     <td style="white-space:nowrap">${x.status==='승인'?`<button data-pr="${x.ym}|${x.key}">출력</button> <button data-pdf="${x.ym}|${x.key}">PDF</button> `:''}<button data-del="${x.ym}|${x.key}" style="color:var(--red)">삭제</button></td></tr>`).join('')||'<tr><td class="hint">없음</td></tr>'}</table></div></div>`;
 }
 function bindLeaves(){
   $('lvF').onchange=e=>{LV_FILTER=e.target.value;render()}; $('lvY').onchange=e=>{LV_YM=e.target.value;render()};
   const get=v=>{const [ym,k]=v.split('|');return allLeaves().find(x=>x.ym===ym&&x.key===k)};
   document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>printLeaves([get(b.dataset.pr)]));
   document.querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>pdfLeave(get(b.dataset.pdf),b));
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const x=get(b.dataset.del);if(!x)return;
+    const cur=cellsOf(x.sid,ALLM[x.ym])[x.ds]||'',back=isLeave(cur);
+    if(!confirm(`${x.name} ${dLabel(x.ds)} ${x.kind} 휴가원을 삭제할까요?${back?'\n그날은 다시 「출근」으로 바뀌고, 쓴 연차도 돌아옵니다.':''}`))return;
+    const DEL=firebase.firestore.FieldValue.delete(),up={[`leaves.${x.key}`]:DEL};
+    if(back)up[`cells.${x.sid}.${x.ds}`]=DEL;
+    try{await D.mon(x.ym).update(up);toast('휴가원을 삭제했습니다')}catch(e){console.error(e);toast('삭제하지 못했습니다')}});
   $('lvPrintAll').onclick=()=>{const l=allLeaves().filter(x=>x.status==='승인'&&(LV_FILTER==='all'||LV_FILTER==='승인')&&(!LV_YM||x.ym===LV_YM));if(!l.length)return toast('출력할 승인 휴가가 없습니다');printLeaves(l)};
 }
 function kdate(iso){if(!iso)return '';const d=new Date(iso);return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`}
