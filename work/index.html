@@ -289,8 +289,14 @@ const isFestSat=(ds,m)=>wd(ds)!==6&&kindOf(ds,m)==='sat';
 function nextSat(ds){const d=new Date(ds+'T00:00:00');d.setDate(d.getDate()+((6-d.getDay()+7)%7));return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
 // 토요근무 팀: 토요일은 로테이션, 명절 전후 평일은 그 주 토요일 팀(월 설정에서 바꿀 수 있음)
 function satTeamOf(ds,m){if(wd(ds)===6)return rotOf(ds);const L=m&&m.festTeam&&m.festTeam[ds];if(L){const t=SAT_ROT.find(x=>x[0]===L);if(t)return t}return rotOf(nextSat(ds))}
-const LV_KIND={Y:'연차',HA:'오전반차',HP:'오후반차'}, LV_DAYS={Y:1,HA:.5,HP:.5};
-const isLeave=v=>v==='Y'||v==='HA'||v==='HP';
+const LV_KIND={Y:'연차',HA:'오전반차',HP:'오후반차',E:'경조사휴가'}, LV_DAYS={Y:1,HA:.5,HP:.5,E:1};
+const isLeave=v=>v==='Y'||v==='HA'||v==='HP'||v==='E';   // 결재 대상
+const kindTxt=x=>`${x.kind}${x.evType?'('+x.evType+')':''} · ${lvHours(x)}시간`;
+const isAnnLeave=v=>v==='Y'||v==='HA'||v==='HP';          // 연차에서 빠지는 것 (경조사는 안 빠짐)
+const EV_TYPES=['본인 결혼','자녀 결혼','배우자 출산','부모 사망','배우자 사망','배우자 부모 사망','자녀 사망','조부모·외조부모 사망','형제자매 사망','기타'];
+// 휴가 시간: 연차 8시간·반차 4시간, 하프타임(4시간 근무)은 연차 4시간·반차 2시간
+const dayHours=s=>isHalf(s)?4:8;
+function lvHours(x,s){const h=dayHours(s||STAFF.find(y=>y.sid===x.sid));return (x.days||LV_DAYS[x.code]||1)*h}
 const isHalfDay=v=>v==='HA'||v==='HP';
 function holidays(m){return new Set((m&&m.holidays)||KR_HOL[curYm.slice(0,4)]?.filter(d=>d.startsWith(curYm))||[])}
 function monthInfo(m){
@@ -305,13 +311,13 @@ function cellsOf(sid,m){return (m&&m.cells&&m.cells[sid])||{}}
 // 하프타임: 평일 검정날만 기본 근무. 빨간날(평일 공휴일)은 기본 휴무, 빨간날에 근무(W)하면 휴무 2일이 생김(근무 2일로 계산)
 const isHalf=s=>!!(s&&s.half);
 function halfHolOff(s,ds,m){return isHalf(s)&&holidays(m).has(ds)&&wd(ds)>=1&&wd(ds)<=5&&(cellsOf(s.sid,m)[ds]||'')!=='W'}
-function countFor(s,m,info){let c=0,b=0,y=0,h=0,sat=0,hw=0;const cs=cellsOf(s.sid,m);
+function countFor(s,m,info){let c=0,b=0,y=0,h=0,e=0,sat=0,hw=0;const cs=cellsOf(s.sid,m);
   for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),k=kindOf(ds,m),v=cs[ds]||'';
     if(k==='sat'){if(v==='S'){c++;sat++}continue}
     if(k!=='wk')continue;
     if(isHalf(s)&&info.hol.has(ds)){if(v==='W'){c+=2;hw++}continue}
-    if(v==='B')b++;else{c++;if(v==='Y')y++;if(isHalfDay(v))h++}}
-  return {work:c,off:b,ann:y,halfDay:h,sat,holWork:hw}}
+    if(v==='B')b++;else{c++;if(v==='Y')y++;if(isHalfDay(v))h++;if(v==='E')e++}}
+  return {work:c,off:b,ann:y,halfDay:h,ev:e,sat,holWork:hw}}
 // ---------- 팀 · 규칙 ----------
 const GROUP_MEMBERS={admin:['최연우','강병곤','엄세연','조원하'],cook:['김인자','강후남'],nurse:['김명현','장원순']};
 const GROUP_LABEL={caream:'요양팀 · 오전',carepm:'요양팀 · 오후',care:'요양팀 · 팀 미정',admin:'행정팀',cook:'조리팀',nurse:'간호팀',driver:'운전'};
@@ -330,11 +336,11 @@ function rotationCells(ym,m){const cells=JSON.parse(JSON.stringify((m&&m.cells)|
     if(k!=='sat')continue;const [,names]=satTeamOf(ds,m);
     for(const st of activeStaff()){cells[st.sid]=cells[st.sid]||{};if(names.includes(st.name))cells[st.sid][ds]='S';else delete cells[st.sid][ds]}}
   return cells}
-function isAbsent(s,ds,m){const v=cellsOf(s.sid,m)[ds]||'',k=kindOf(ds,m);if(k==='sun'||k==='closed')return true;if(k==='sat')return v!=='S';if(halfHolOff(s,ds,m))return true;return v==='B'||v==='Y'}
+function isAbsent(s,ds,m){const v=cellsOf(s.sid,m)[ds]||'',k=kindOf(ds,m);if(k==='sun'||k==='closed')return true;if(k==='sat')return v!=='S';if(halfHolOff(s,ds,m))return true;return v==='B'||v==='Y'||v==='E'}
 function dayStat(ds,m){const r={am:0,pm:0,careY:0,adminAbs:0,adminB:0,adminY:0,adminIn:0,cookIn:0,nurseIn:0,cookAbs:0,nurseAbs:0,offs:[],list:[]};const k=kindOf(ds,m);
   for(const s of activeStaff()){const g=groupOf(s),v=cellsOf(s.sid,m)[ds]||'',ab=isAbsent(s,ds,m);
     if(k==='wk'&&(v==='B'||isLeave(v)))r.list.push({sid:s.sid,name:s.name,g,team:g==='care'?teamOf(s,m):'',v});
-    if(ab&&k==='wk') r.offs.push(s.name+(v==='Y'?'(연차)':''));
+    if(ab&&k==='wk') r.offs.push(s.name+(v==='Y'?'(연차)':v==='E'?'(경조사)':''));
     if(k==='wk'&&isHalfDay(v)) r.offs.push(s.name+'('+LV_KIND[v]+')');
     if(g==='care'){if(v==='B'){const t=teamOf(s,m);if(t)r[t]++}if(v==='Y')r.careY++}
     if(g==='admin'){if(ab)r.adminAbs++;else r.adminIn++;if(v==='B')r.adminB++;if(v==='Y')r.adminY++}
@@ -349,7 +355,7 @@ const hasAnn=s=>!!(s&&s.annual&&typeof s.annual.left==='number');
 function annUsed(s,curM){if(!hasAnn(s))return 0;const asOf=s.annual.asOf||'0000';let n=0;
   const yms=new Set(Object.keys(ALLM||{}));if(curYm)yms.add(curYm);
   for(const ym of yms){const m=ym===curYm?curM:ALLM[ym];const cs=cellsOf(s.sid,m);
-    for(const ds in cs){if(isLeave(cs[ds])&&ds>asOf&&ds.startsWith(ym)){const w=wd(ds);if(w>=1&&w<=5)n+=LV_DAYS[cs[ds]]}}}
+    for(const ds in cs){if(isAnnLeave(cs[ds])&&ds>asOf&&ds.startsWith(ym)){const w=wd(ds);if(w>=1&&w<=5)n+=LV_DAYS[cs[ds]]}}}
   return n}
 function annLeft(s,curM){return hasAnn(s)?Math.round((s.annual.left-annUsed(s,curM))*10)/10:null}
 const fmtD=x=>x==null?'-':(Number.isInteger(x)?x:x.toFixed(1))+'일';
@@ -357,6 +363,7 @@ const fmtD=x=>x==null?'-':(Number.isInteger(x)?x:x.toFixed(1))+'일';
 function canSet(s,ds,m,code){
   // 개인: 연차는 남은 연차 일수만큼만 (1일 이상 남아야 사용 가능)
   if(code==='Y'&&hasAnn(s)){const l=annLeft(s,m);if(l<1)return `남은 연차가 없어요 (${fmtD(l)})`}
+  if(code==='E') return '';  // 경조사 휴가: 인원·연차 제한 없음 (결재만)
   // 반차: 인원 제한 없음, 남은 연차 0.5일 이상이면 가능
   if(isHalfDay(code)){if(hasAnn(s)&&annLeft(s,m)<.5)return `남은 연차가 없어요 (${fmtD(annLeft(s,m))})`;return ''}
   const g=groupOf(s), others=activeStaff().filter(x=>x.sid!==s.sid&&groupOf(x)===g), cell=x=>cellsOf(x.sid,m)[ds]||'';
@@ -410,7 +417,7 @@ function renderMe(){
   const editable=isOpenM(curYm,MON);
   let h=monthBar()+trialBanner(curYm)+`<div class="kpis"><div class="kpi"><b>${base}일</b><span>기준 근무</span></div><div class="kpi"><b>${c.work}일</b><span>지금 출근</span></div><div class="kpi ${rest===0?'ok':'bad'}"><b>${rest>=0?rest:'+'+(-rest)}일</b><span>${rest>0?'남은 휴무 (더 골라야 함)':rest===0?'휴무 다 고름 ✔':'근무가 부족 (휴무를 줄여 주세요)'}</span></div>${hasAnn(s)?`<div class="kpi ${annLeft(s,MON)<.5?'bad':''}"><b>${fmtD(annLeft(s,MON))}</b><span>남은 연차</span></div>`:''}</div>`;
   h+=swapCard(s,editable);
-  h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>휴무 <b>${c.off}일</b> · 연차 <b>${c.ann}일</b>${c.halfDay?` · 반차 <b>${c.halfDay}번</b>`:''} · 토요근무 <b>${c.sat}일</b></span>
+  h+=`<div class="card"><div class="row" style="justify-content:space-between"><span>휴무 <b>${c.off}일</b> · 연차 <b>${c.ann}일</b>${c.halfDay?` · 반차 <b>${c.halfDay}번</b>`:''}${c.ev?` · 경조사 <b>${c.ev}일</b>`:''} · 토요근무 <b>${c.sat}일</b></span>
     ${editable?`<span class="badge b-open">누르는 즉시 저장·반영</span>`:`<span class="badge ${STAT[MON.status]}">${MON.status==='확정'?'확정된 근무표':'신청 마감'}</span>`}</div>
     ${editable&&rest>0?`<p style="margin:8px 0 0;font-weight:700;color:var(--red)">휴무를 ${rest}일 더 골라 주세요.</p>`:''}
     ${editable?`<p class="hint" style="margin:6px 0 0">평일은 모두 <b>출근</b>으로 잡혀 있어요. 날짜를 누르고 <b>휴무 · 연차 · 반차</b>를 고르면 바로 저장됩니다. 팀별 인원(1/1)이 찬 날은 누가 잡았는지 보이고, <b>바꿔 달라고 요청</b>할 수 있어요. 반차는 인원 제한이 없어요. 연차·반차는 <b>${APPROVER_TITLE} 결재</b>를 받습니다. 토요일과 명절 전날·다음날은 팀 순서대로 정해져 있고, 명절 당일은 센터가 쉽니다.</p>`:''}</div>`;
@@ -423,10 +430,10 @@ function renderMe(){
     else if(k==='closed'){cls='off';st='휴무';sl='명절 · 센터 휴무'}
     else if(k==='sat'){const [L]=satTeamOf(ds,MON);sl=`${L}팀${w!==6?' · 명절 전후':''}`;if(v==='S'){cls='s'+(w===6?' sat':'');st='출근'}else{cls='off'+(w===6?' sat':'');st='휴무'}}
     else if(isHalf(s)&&hol){if(v==='W'){cls='w';st='출근';sl='빨간날 근무 · 휴무 +2'}else{cls='off';st='휴무';sl='하프 · 빨간날'}}
-    else{if(v==='B'){cls='b';st='휴무'}else if(v==='Y'){cls='y';st='연차'}else if(isHalfDay(v)){cls='hf';st=LV_KIND[v]}else{cls='w';st='출근'}
+    else{if(v==='B'){cls='b';st='휴무'}else if(v==='Y'){cls='y';st='연차'}else if(v==='E'){cls='y';st='경조사'}else if(isHalfDay(v)){cls='hf';st=LV_KIND[v]}else{cls='w';st='출근'}
       const o=dayStat(ds,MON),t=teamOf(s,MON);
       sl=g==='care'?`휴 ${t?o[t]:0}/1 · 연 ${o.careY}/1`:g==='admin'?`휴 ${o.adminB}/1 · 연 ${o.adminY}/1`:(g==='cook'||g==='nurse')?`쉼 ${g==='cook'?o.cookAbs:o.nurseAbs}/1`:'';
-      const tw=teamOffs(s,ds,MON); if(tw.length) who=tw.map(x=>`${x.name}(${x.v==='B'?'휴':x.v==='Y'?'연':'반'})`).join(' ');
+      const tw=teamOffs(s,ds,MON); if(tw.length) who=tw.map(x=>`${x.name}(${x.v==='B'?'휴':x.v==='Y'?'연':x.v==='E'?'경':'반'})`).join(' ');
       if(isLeave(v)){const L=lvs[`${s.sid}_${ds}`];const stt=L?L.status:'대기';lv=`<span class="lv lv-${stt}">결재 ${stt}</span>`}
       if(v===''){const wb=canSet(s,ds,MON,'B'),wy=canSet(s,ds,MON,'Y'),team=x=>x&&!/남은 휴무|남은 연차/.test(x);
         if(team(wb)&&wy){cls+=' full';st='마감'}else if(team(wb)){sl+=' · 휴무마감'}}}
@@ -456,7 +463,7 @@ function pickDay(ds){
       <div style="display:grid;gap:8px"><button data-c="W" class="${v==='W'?'p':''}" style="padding:12px">출근 (휴무 +2일)</button><button data-c="" class="${v!=='W'?'p':''}" style="padding:12px">휴무 (기본)</button><button data-x style="padding:10px">닫기</button></div></div>`;
     document.body.appendChild(m); m.onclick=e=>{if(e.target===m)close()}; m.querySelector('[data-x]').onclick=close;
     m.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{close();await setMine(ds,b.dataset.c)}); return}
-  const why={B:canSet(s,ds,MON,'B'),Y:canSet(s,ds,MON,'Y'),HA:canSet(s,ds,MON,'HA'),HP:canSet(s,ds,MON,'HP')};
+  const why={B:canSet(s,ds,MON,'B'),Y:canSet(s,ds,MON,'Y'),HA:canSet(s,ds,MON,'HA'),HP:canSet(s,ds,MON,'HP'),E:''};const H=dayHours(s);
   const holders=teamOffs(s,ds,MON).filter(x=>x.v==='B');
   const swapAsk=v!=='B'&&holders.length&&(why.B||Object.keys(cellsOf(s.sid,MON)).some(d=>cellsOf(s.sid,MON)[d]==='B'));
   const btn=(c,l)=>`<button data-c="${c}" class="${v===c?'p':''}" style="padding:12px" ${v!==c&&why[c]?'disabled':''}>${l}${v!==c&&why[c]?` — ${esc(why[c])}`:''}</button>`;
@@ -466,36 +473,37 @@ function pickDay(ds){
       <button data-c="" class="${v===''?'p':''}" style="padding:12px">출근</button>
       ${btn('B','휴무')}
       ${swapAsk?holders.map(x=>`<button data-swap="${x.sid}" style="padding:10px;border-color:#f0cf95;background:#fffaf0">🔁 ${esc(x.name)}님에게 휴무 바꿔 달라고 요청</button>`).join(''):''}
-      ${btn('Y','연차 (1일)')}
-      <div class="row" style="gap:8px">${btn('HA','오전반차')}${btn('HP','오후반차')}</div>
-      <input id="lvReason" placeholder="연차·반차 사유 (선택, 예: 개인 용무)" value="${esc(L&&L.reason||'')}">
-      <p class="hint" style="margin:0">연차·반차는 ${APPROVER_TITLE}(${APPROVER_NAME}) 결재를 받습니다. 반차는 인원 제한이 없어요.</p>
+      ${btn('Y',`연차 (1일 · ${H}시간)`)}
+      <div class="row" style="gap:8px">${btn('HA',`오전반차 (${H/2}시간)`)}${btn('HP',`오후반차 (${H/2}시간)`)}</div>
+      <div class="row" style="gap:8px"><select id="evType" style="flex:1">${EV_TYPES.map(t=>`<option ${L&&L.evType===t?'selected':''}>${t}</option>`).join('')}</select>${btn('E','경조사 휴가')}</div>
+      <input id="lvReason" placeholder="사유 (선택, 예: 개인 용무)" value="${esc(L&&L.reason||'')}">
+      <p class="hint" style="margin:0">연차·반차·경조사 휴가는 ${APPROVER_TITLE}(${APPROVER_NAME}) 결재를 받습니다. 반차와 경조사 휴가는 인원 제한이 없고, 경조사 휴가는 연차에서 빠지지 않아요.${isHalf(s)?' 하프타임(4시간 근무)이라 연차 1일은 4시간입니다.':''}</p>
       <button data-x style="padding:10px">닫기</button></div></div>`;
   document.body.appendChild(m);
   m.onclick=e=>{if(e.target===m)close()}; m.querySelector('[data-x]').onclick=close;
-  m.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const r=($('lvReason')||{}).value||'';close();await setMine(ds,b.dataset.c,r.trim())});
+  m.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{const r=($('lvReason')||{}).value||'',ev=($('evType')||{}).value||'';close();await setMine(ds,b.dataset.c,r.trim(),b.dataset.c==='E'?ev:'')});
   m.querySelectorAll('[data-swap]').forEach(b=>b.onclick=()=>{close();askSwap(ds,b.dataset.swap)});
 }
 // 선착순: 트랜잭션 안에서 최신 상태로 다시 확인 후 저장
 // 선착순: 트랜잭션 안에서 최신 상태로 다시 확인 후 저장. 연차·반차는 결재 요청(대기)도 함께 만듦
-async function setMine(ds,code,reason){
+async function setMine(ds,code,reason,evType){
   const s=meStaff();
   try{
     const msg=await fs.runTransaction(async tx=>{
       const snap=await tx.get(D.mon(curYm)); const m=snap.data(); if(!isOpenM(curYm,m)) return '신청 기간이 아닙니다';
       const cur=cellsOf(s.sid,m)[ds]||'', key=`${s.sid}_${ds}`, L=(m.leaves||{})[key];
-      if(cur===code&&!(isLeave(code)&&reason!==undefined&&L&&L.status==='대기'&&L.reason!==reason)) return '';
+      if(cur===code&&!(isLeave(code)&&reason!==undefined&&L&&L.status==='대기'&&(L.reason!==reason||(evType&&L.evType!==evType)))) return '';
       if(isLeave(cur)&&L&&L.status==='승인') return '결재 승인된 휴가는 바꿀 수 없어요';
       if(code&&cur!==code){const why=canSet(s,ds,m,code);if(why)return why}
       const up={[`cells.${s.sid}.${ds}`]:code?code:firebase.firestore.FieldValue.delete()};
-      if(isLeave(code)) up[`leaves.${key}`]=leaveRec(s,ds,code,reason||'');
+      if(isLeave(code)) up[`leaves.${key}`]=leaveRec(s,ds,code,reason||'',null,evType);
       else if(L) up[`leaves.${key}`]=firebase.firestore.FieldValue.delete();
       tx.update(D.mon(curYm),up); return '';
     });
     if(msg) toast(msg); else if(isLeave(code)) toast(`${LV_KIND[code]} 신청 — ${APPROVER_TITLE} 결재 대기`);
   }catch(e){console.error(e);toast('저장 실패: 다시 눌러 주세요')}
 }
-function leaveRec(s,ds,code,reason,by){return {sid:s.sid,name:s.name,role:s.role||'',ds,kind:LV_KIND[code],code,days:LV_DAYS[code],reason:reason||'',status:'대기',reqAt:new Date().toISOString(),...(by?{by}:{})}}
+function leaveRec(s,ds,code,reason,by,evType){return {sid:s.sid,name:s.name,role:s.role||'',ds,kind:LV_KIND[code],code,days:LV_DAYS[code],hours:LV_DAYS[code]*dayHours(s),...(code==='E'?{evType:evType||'기타'}:{}),reason:reason||'',status:'대기',reqAt:new Date().toISOString(),...(by?{by}:{})}}
 // ---------- 휴무 교환 요청 ----------
 function askSwap(ds,toSid){
   const s=meStaff(),to=STAFF.find(x=>x.sid===toSid); if(!to)return;
@@ -544,10 +552,10 @@ function allLeaves(){const out=[];for(const ym in ALLM){const lv=(ALLM[ym]&&ALLM
 const pendingLeaves=()=>allLeaves().filter(x=>x.status==='대기');
 const dLabel=ds=>`${ds.slice(0,4)}.${+ds.slice(5,7)}.${+ds.slice(8)}(${DOW[wd(ds)]})`;
 function myLeavesCard(s){const my=allLeaves().filter(x=>x.sid===s.sid);if(!my.length)return '';
-  return `<div class="card"><h3>내 연차·반차 결재</h3><table class="lvt">${my.map(x=>`<tr><td>${dLabel(x.ds)}</td><td>${esc(x.kind)}</td><td>${esc(x.reason||'')}</td><td><span class="lb ${x.status}">${x.status}</span>${x.status==='반려'&&x.note?` <span class="hint">${esc(x.note)}</span>`:''}</td></tr>`).join('')}</table></div>`}
+  return `<div class="card"><h3>내 휴가 결재</h3><table class="lvt">${my.map(x=>`<tr><td>${dLabel(x.ds)}</td><td>${esc(kindTxt(x))}</td><td>${esc(x.reason||'')}</td><td><span class="lb ${x.status}">${x.status}</span>${x.status==='반려'&&x.note?` <span class="hint">${esc(x.note)}</span>`:''}</td></tr>`).join('')}</table></div>`}
 function renderAppr(){
   const pend=pendingLeaves(), done=allLeaves().filter(x=>x.status!=='대기').reverse().slice(0,60);
-  const row=(x,act)=>`<tr><td><b>${esc(x.name)}</b> <span class="hint">${esc(x.role||'')}</span></td><td>${dLabel(x.ds)}</td><td>${esc(x.kind)} (${x.days}일)</td><td>${esc(x.reason||'-')}</td>
+  const row=(x,act)=>`<tr><td><b>${esc(x.name)}</b> <span class="hint">${esc(x.role||'')}</span></td><td>${dLabel(x.ds)}</td><td>${esc(kindTxt(x))}</td><td>${esc(x.reason||'-')}</td>
     <td class="hint">${x.reqAt?x.reqAt.slice(5,10).replace('-','/'):''}</td><td>${act?`<button class="p" data-ok="${x.ym}|${x.key}">승인</button> <button data-no="${x.ym}|${x.key}">반려</button>`:`<span class="lb ${x.status}">${x.status}</span>`}</td></tr>`;
   return `<div class="card"><h3>결재 대기 ${pend.length}건</h3><p class="hint" style="margin-top:0">${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 결재할 수 있습니다. 반려하면 그날은 다시 출근으로 바뀌고 직원에게 표시됩니다.</p>
     ${pend.length?`<div class="row" style="margin-bottom:8px"><button class="p" id="okAll">모두 승인</button></div><div style="overflow:auto"><table class="lvt"><tr><th>직원</th><th>날짜</th><th>종류</th><th>사유</th><th>신청</th><th></th></tr>${pend.map(x=>row(x,true)).join('')}</table></div>`:'<p class="hint">대기 중인 결재가 없습니다.</p>'}</div>
@@ -570,13 +578,13 @@ let LV_FILTER='all', LV_YM='';
 function renderLeaves(){
   const all=allLeaves(), yms=[...new Set(all.map(x=>x.ym))].sort();
   let list=all.filter(x=>(LV_FILTER==='all'||x.status===LV_FILTER)&&(!LV_YM||x.ym===LV_YM));
-  return `<div class="card"><h3>연차·반차 휴가원</h3><p class="hint" style="margin-top:0">직원이 신청한 연차·반차와 결재 상태입니다. 결재는 ${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 할 수 있고, 여기서는 확인과 <b>휴가신청서(A4) 출력 · PDF 다운로드</b>를 할 수 있습니다.</p>
+  return `<div class="card"><h3>연차·반차·경조사 휴가원</h3><p class="hint" style="margin-top:0">직원이 신청한 연차·반차와 결재 상태입니다. 결재는 ${APPROVER_TITLE} ${APPROVER_NAME} 계정에서만 할 수 있고, 여기서는 확인과 <b>휴가신청서(A4) 출력 · PDF 다운로드</b>를 할 수 있습니다.</p>
     <div class="row noprint"><select id="lvF">${[['all','전체'],['대기','결재 대기'],['승인','승인'],['반려','반려']].map(([v,l])=>`<option value="${v}" ${LV_FILTER===v?'selected':''}>${l}</option>`).join('')}</select>
     <select id="lvY"><option value="">모든 달</option>${yms.map(y=>`<option ${LV_YM===y?'selected':''}>${y}</option>`).join('')}</select>
     <span class="hint">${list.length}건 (대기 ${all.filter(x=>x.status==='대기').length} · 승인 ${all.filter(x=>x.status==='승인').length})</span><span style="margin-left:auto"></span>
     <button id="lvPrintAll">보이는 승인분 모두 출력</button></div></div>
    <div class="card"><div style="overflow:auto"><table class="lvt"><tr><th>직원</th><th>날짜</th><th>종류</th><th>사유</th><th>상태</th><th>결재일</th><th></th></tr>
-   ${list.map(x=>`<tr><td><b>${esc(x.name)}</b> <span class="hint">${esc(x.role||'')}</span></td><td>${dLabel(x.ds)}</td><td>${esc(x.kind)}</td><td>${esc(x.reason||'-')}</td><td><span class="lb ${x.status}">${x.status}</span>${x.note?` <span class="hint">${esc(x.note)}</span>`:''}</td><td class="hint">${x.decAt?x.decAt.slice(0,10):''}</td>
+   ${list.map(x=>`<tr><td><b>${esc(x.name)}</b> <span class="hint">${esc(x.role||'')}</span></td><td>${dLabel(x.ds)}</td><td>${esc(kindTxt(x))}</td><td>${esc(x.reason||'-')}</td><td><span class="lb ${x.status}">${x.status}</span>${x.note?` <span class="hint">${esc(x.note)}</span>`:''}</td><td class="hint">${x.decAt?x.decAt.slice(0,10):''}</td>
      <td style="white-space:nowrap">${x.status==='승인'?`<button data-pr="${x.ym}|${x.key}">출력</button> <button data-pdf="${x.ym}|${x.key}">PDF</button>`:''}</td></tr>`).join('')||'<tr><td class="hint">없음</td></tr>'}</table></div></div>`;
 }
 function bindLeaves(){
@@ -599,10 +607,11 @@ function leaveFormHtml(x){
    <div class="date">신청일자 : ${kd(x.reqAt)}</div>
    <div class="box"><table class="info">
      <tr><th>성명</th><td>${esc(x.name)}</td><th>부서</th><td>${esc(dept)}</td></tr>
-     <tr><th>연락처</th><td></td><th>직책</th><td>${esc(st.role||x.role||'')}</td></tr>
+     <tr><th>연락처</th><td></td><th>직책</th><td>${esc(st.role||x.role||'')}${isHalf(st)?' (하프타임 · 4시간 근무)':''}</td></tr>
      <tr><th>휴가기간</th><td colspan="3">${day}${x.code==='HA'?' &nbsp;오전':x.code==='HP'?' &nbsp;오후':''}</td></tr>
-     <tr><th>일수</th><td colspan="3">${x.days===1?'1 일':'0.5 일 (반차)'}</td></tr>
-     <tr><th>휴가사유</th><td colspan="3">${esc(x.kind==='연차'?'연차사용':x.kind+' 사용')}${x.reason?' / '+esc(x.reason):''}</td></tr></table>
+     <tr><th>일수</th><td colspan="3">${x.days===1?'1 일':'0.5 일 (반차)'} &nbsp;·&nbsp; ${lvHours(x,st)}시간</td></tr>
+     <tr><th>휴가종류</th><td colspan="3" style="font-size:13.5px">${[['연차','연차 (8시간)'],['오전반차','오전반차 (4시간)'],['오후반차','오후반차 (4시간)'],['경조사휴가','경조사 휴가 (결혼·사망·출산 등)']].map(([k,l])=>`${x.kind===k?'☑':'☐'} ${l}`).join(' &nbsp; ')}${isHalf(st)?'<br><span style="font-size:12px;color:#555">※ 하프타임(4시간 근무): 연차 4시간 · 반차 2시간</span>':''}</td></tr>
+     <tr><th>휴가사유</th><td colspan="3">${esc(x.code==='E'?'경조사 휴가 ('+(x.evType||'기타')+')':x.kind==='연차'?'연차사용':x.kind+' 사용')}${x.reason?' / '+esc(x.reason):''}</td></tr></table>
     <p class="msg">상기와 같이 휴가를 신청하오니 허락하여 주시기 바랍니다.</p>
     <p class="when">${kd(x.reqAt)}</p>
     <div class="who"><b>소속 :</b> ${CENTER_NAME}<br><b>성명 :</b> ${esc(x.name)} &nbsp;&nbsp;&nbsp;(인)</div></div></div>`;
@@ -637,7 +646,7 @@ function dayOf(s,ds){const ym=ds.slice(0,7),m=ALLM[ym],k=kindOf(ds,m),v=((m&&m.c
   if(k==='closed')return {k:'o',t:'명절',hol:true};
   if(k==='sat')return satWorkers(ds).names.includes(s.name)?{k:'s',t:'토출',hol}:{k:'o',t:'휴',hol};
   if(isHalf(s)&&hol)return v==='W'?{k:'w',t:'출',hol}:{k:'o',t:'휴',hol};
-  return v==='B'?{k:'b',t:'휴무',hol}:v==='Y'?{k:'y',t:'연차',hol}:isHalfDay(v)?{k:'y',t:'반차',hol}:{k:'w',t:'출',hol}}
+  return v==='B'?{k:'b',t:'휴무',hol}:v==='Y'?{k:'y',t:'연차',hol}:v==='E'?{k:'y',t:'경조',hol}:isHalfDay(v)?{k:'y',t:'반차',hol}:{k:'w',t:'출',hol}}
 function renderYear(){
   const me=IS_ADMIN?null:meStaff(); const who=me||(YEAR_WHO&&activeStaff().find(s=>s.name===YEAR_WHO));
   let h=`<div class="row noprint" style="margin-bottom:10px"><button data-yr="-1">◀</button><b style="font-size:18px">${YEAR}년 ${who?esc(who.name)+' 님 근무 달력':'토요일 근무'}</b><button data-yr="1">▶</button>
@@ -694,7 +703,7 @@ function gridTable(admin){
       h+=`<tr><td class="nm">${esc(s.name)}</td><td style="font-size:11px">${esc((s.role||'').replace('요양보호사','요양').slice(0,4))}</td>`;
       const lvs=(MON.leaves)||{};
       for(let d=1;d<=info.nd;d++){const ds=dstr(curYm,d),k=kindOf(ds,MON),v=cs[ds]||'';
-        let cls,tx; if(k==='sun'){cls='cx';tx=''}else if(k==='closed'){cls='cc';tx=''}else if(k==='sat'){cls=v==='S'?'cs':'cx';tx=v==='S'?'출':'-'}else if(isHalf(s)&&info.hol.has(ds)){cls=v==='W'?'cw':'cx';tx=v==='W'?'출':'빨'}else{cls=v==='B'?'cb':v==='Y'?'cy':isHalfDay(v)?'ch':'cw';tx=v==='B'?'휴':v==='Y'?'연':v==='HA'?'오반':v==='HP'?'후반':'출'}
+        let cls,tx; if(k==='sun'){cls='cx';tx=''}else if(k==='closed'){cls='cc';tx=''}else if(k==='sat'){cls=v==='S'?'cs':'cx';tx=v==='S'?'출':'-'}else if(isHalf(s)&&info.hol.has(ds)){cls=v==='W'?'cw':'cx';tx=v==='W'?'출':'빨'}else{cls=v==='B'?'cb':v==='Y'||v==='E'?'cy':isHalfDay(v)?'ch':'cw';tx=v==='B'?'휴':v==='Y'?'연':v==='E'?'경':v==='HA'?'오반':v==='HP'?'후반':'출'}
         const L=isLeave(v)&&lvs[`${s.sid}_${ds}`];
         h+=`<td class="${cls} ${admin&&k!=='sun'&&k!=='closed'?'c':''}" data-s="${s.sid}" data-d="${ds}" ${L?`title="${esc(L.kind+' · 결재 '+L.status+(L.reason?' · '+L.reason:''))}" style="${L.status==='대기'?'outline:2px dashed #e0a030;outline-offset:-3px':''}"`:''}>${tx}</td>`}
       h+=`<td>${base}</td><td class="cnt ${c.work===base?'ok':'bad'}">${c.work}</td><td>${c.off}</td><td>${c.sat}</td><td>${(c.ann+c.halfDay/2)||''}</td><td class="cnt ${c.work-base===0?'ok':'bad'}">${c.work-base}</td><td class="cnt ${hasAnn(s)&&annLeft(s,MON)<0?'bad':''}">${hasAnn(s)?fmtD(annLeft(s,MON)).replace('일',''):'-'}</td></tr>`}}
@@ -715,7 +724,7 @@ function renderGrid(){
   if(!MON) return monthBar(true)+`<div class="card">이 달 근무표가 아직 없습니다. <b>월 설정</b>에서 만들어 주세요. <button class="p" id="goMonth">월 설정으로</button></div>`;
   const info=monthInfo(MON), sub=activeStaff().filter(s=>countFor(s,MON,info).work===baseFor(s,info,MON)).length, w=warnings();
   let h=monthBar(true)+`<div class="noprint">${trialBanner(curYm)}</div>`+`<div class="kpis noprint"><div class="kpi"><b>${sub}/${activeStaff().length}</b><span>휴무 다 고른 직원</span></div><div class="kpi"><b>${info.base}일</b><span>기준 근무 (조리원 +${MON.cookExtra??2})</span></div><div class="kpi ${w.length?'bad':'ok'}"><b>${w.length}</b><span>확인할 항목</span></div></div>
-  <div class="row noprint" style="margin-bottom:10px"><span class="hint">칸을 누르면 바뀝니다: 평일 출→휴→연→오전반차→오후반차→출 / 토요일·명절 전후 -↔출 · 점선 = 결재 대기 (관리자는 제한 없이 고칠 수 있음). 맨 아래 「!」는 기준 위반, 숫자는 쉬는 사람 수(마우스를 올리면 이름)</span>
+  <div class="row noprint" style="margin-bottom:10px"><span class="hint">칸을 누르면 바뀝니다: 평일 출→휴→연→오전반차→오후반차→경조사→출 / 토요일·명절 전후 -↔출 · 점선 = 결재 대기 (관리자는 제한 없이 고칠 수 있음). 맨 아래 「!」는 기준 위반, 숫자는 쉬는 사람 수(마우스를 올리면 이름)</span>
    <span style="margin-left:auto"></span><button id="xls">엑셀 저장</button><button id="prt">A4 출력</button>
    ${MON.status!=='확정'?'<button class="p" id="confirm">근무표 확정 · 송영표 반영</button>':'<button id="reconfirm">송영표에 다시 반영</button><button id="unconfirm">확정 풀기</button>'}</div>
   <h2 style="margin:4px 0 8px;font-size:17px">${curYm.slice(0,4)}년 ${+curYm.slice(5)}월 근무표 · ${CENTER_NAME}</h2>${gridTable(true)}`;
@@ -725,7 +734,7 @@ function renderGrid(){
 function bindGrid(){
   bindMonthBar(); const g=$('goMonth'); if(g) g.onclick=()=>{tab='month';render()}; if(!MON) return;
   document.querySelectorAll('.gt td.c').forEach(td=>td.onclick=async()=>{const sid=td.dataset.s,ds=td.dataset.d,k=kindOf(ds,MON),v=cellsOf(sid,MON)[ds]||'';
-    const st=STAFF.find(x=>x.sid===sid); const nv=k==='sat'?(v==='S'?'':'S'):(isHalf(st)&&holidays(MON).has(ds))?(v==='W'?'':'W'):({'':'B','B':'Y','Y':'HA','HA':'HP','HP':''})[v]??'';
+    const st=STAFF.find(x=>x.sid===sid); const nv=k==='sat'?(v==='S'?'':'S'):(isHalf(st)&&holidays(MON).has(ds))?(v==='W'?'':'W'):({'':'B','B':'Y','Y':'HA','HA':'HP','HP':'E','E':''})[v]??'';
     const key=`${sid}_${ds}`,L=(MON.leaves||{})[key],DEL=firebase.firestore.FieldValue.delete();
     const up={[`cells.${sid}.${ds}`]:nv?nv:DEL};
     if(isLeave(nv)) up[`leaves.${key}`]=L&&L.status==='승인'&&L.code===nv?L:{...leaveRec(st,ds,nv,(L&&L.reason)||'관리자 입력','admin')};
@@ -740,7 +749,7 @@ function bindGrid(){
 // 송영표의 직원출근표(staff/YYYY-MM) 형식으로 저장 → 휴무·연차인 날 송영표에 "변경필요" 표시
 // 송영표 직원출근표 칸 값: O 출근 · X 휴무 · 연차 · 오전반차/오후반차(출근으로 봄)
 function syVal(s,ds,m,info){const k=kindOf(ds,m),v=cellsOf(s.sid,m)[ds]||'';if(k==='closed')return 'X';if(k==='sat')return v==='S'?'O':'X';
-  if(isHalf(s)&&info.hol.has(ds))return v==='W'?'O':'X';return v==='B'?'X':v==='Y'?'연차':isHalfDay(v)?LV_KIND[v]:'O'}
+  if(isHalf(s)&&info.hol.has(ds))return v==='W'?'O':'X';return v==='B'?'X':v==='Y'?'연차':v==='E'?'경조사':isHalfDay(v)?LV_KIND[v]:'O'}
 async function pushToSongyeong(){
   const info=monthInfo(MON);
   const staff=activeStaff().map(s=>{const cs=cellsOf(s.sid,MON),d={};
@@ -809,12 +818,12 @@ function renderStaff(){
   let h=`<div class="card"><h3>직원 ${activeStaff().length}명</h3>
   <p class="hint" style="margin-top:0">직원은 <b>이름 + 비밀번호</b>로 로그인합니다. 비밀번호는 <b>생일 4자리(MMDD)</b>입니다. 직원이 원하면 위쪽 「비밀번호 변경」으로 바꿀 수 있습니다.<br>
   생일은 계정을 만들 때만 쓰고 저장하지 않습니다. 비밀번호를 잊으면 생일 4자리를 넣고 <b>초기화</b>를 누르세요.</p>
-  <div style="overflow:auto"><table class="stf"><tr><th>이름</th><th>직종</th><th>성별</th><th>기본 팀</th><th>하프</th><th>남은 연차</th><th>계정</th><th>생일 4자리</th><th></th><th></th></tr>`;
+  <div style="overflow:auto"><table class="stf"><tr><th>이름</th><th>직종</th><th>성별</th><th>기본 팀</th><th>하프타임</th><th>남은 연차</th><th>계정</th><th>생일 4자리</th><th></th><th></th></tr>`;
   for(const s of STAFF){h+=`<tr style="${s.active===false?'opacity:.45':''}"><td><b>${esc(s.name)}</b></td>
     <td><select data-f="role" data-s="${s.sid}">${ROLES.map(r=>`<option ${r===s.role?'selected':''}>${r}</option>`).join('')}</select></td>
     <td><select data-f="sex" data-s="${s.sid}"><option ${s.sex==='여'?'selected':''}>여</option><option ${s.sex==='남'?'selected':''}>남</option></select></td>
     <td>${s.role==='요양보호사'?`<select data-f="team" data-s="${s.sid}"><option value="">-</option><option value="am" ${s.team==='am'?'selected':''}>오전</option><option value="pm" ${s.team==='pm'?'selected':''}>오후</option></select>`:''}</td>
-    <td><input type="checkbox" data-half="${s.sid}" ${s.half?'checked':''} title="하프타임: 빨간날 기본 휴무, 빨간날 근무 시 휴무 2일"></td>
+    <td style="white-space:nowrap">${s.role==='요양보호사'||s.half?`<label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;${s.half?'color:var(--g);font-weight:700':''}"><input type="checkbox" data-half="${s.sid}" ${s.half?'checked':''}> 하프(4시간)</label>`:'<span class="hint">-</span>'}</td>
     <td style="white-space:nowrap"><b>${fmtD(annLeft(s,MON))}</b> <input data-ann="${s.sid}" type="number" step="0.5" min="0" value="${hasAnn(s)?s.annual.left:''}" placeholder="잔여" style="width:58px" title="기준일 잔여일수"><br><span class="hint" style="font-size:11px">${hasAnn(s)?`${esc(s.annual.asOf)} 기준 ${s.annual.left}일 · 이후 사용 ${annUsed(s,MON)}일`:'미등록 (제한 없음)'}</span></td>
     <td>${s.ver?'<span class="badge b-open">있음</span>':'<span class="badge b-ready">없음</span>'}</td>
     <td><input data-bd="${s.sid}" inputmode="numeric" maxlength="4" placeholder="MMDD" style="width:72px"></td>

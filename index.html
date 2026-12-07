@@ -345,7 +345,7 @@ button.del{color:var(--warn);border-color:#f0c3bd;padding:3px 8px;font-size:12.5
 
 <script>
 // ---------- 새 버전 자동 반영 (브라우저 캐시 때문에 옛 화면이 남지 않게) ----------
-const BUILD='20261204190249';
+const BUILD='20261207101850';
 async function checkUpdate(){
   if(!/^https?:/.test(location.protocol)||location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')) return;
   try{const t=await (await fetch((window.APP_SRC||location.pathname)+'?v='+Date.now(),{cache:'no-store'})).text();const m=/const BUILD='(\d+)'/.exec(t);
@@ -357,8 +357,8 @@ setTimeout(checkUpdate,3000); setInterval(checkUpdate,60000); document.addEventL
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js?v=20261204190249"></script>
-<script src="fb-shim.js?v=20261204190249"></script>
+<script src="firebase-config.js?v=20261207101850"></script>
+<script src="fb-shim.js?v=20261207101850"></script>
 <script>
 // ---------- 로그인 ----------
 const LOGIN_ID='supdc0301', LOGIN_PW='supdc0301!';
@@ -1307,7 +1307,7 @@ function workToStaff(ym,m){const [Y,M]=ym.split('-').map(Number),nd=new Date(Y,M
   const staff=workStaffList.filter(s=>s.active!==false).map(s=>{const cs=cells[s.sid]||{},d={};
     for(let x=1;x<=nd;x++){const ds=`${ym}-${String(x).padStart(2,'0')}`,w=wd(ds),v=cs[ds]||'';if(w===0)continue;
       const hol=(m.holidays||[]).includes(ds),k=wkKind(ds,m);
-      d[x]=k==='closed'?'X':k==='sat'?(v==='S'?'O':'X'):(s.half&&hol)?(v==='W'?'O':'X'):(v==='B'?'X':v==='Y'?'연차':v==='HA'?'오전반차':v==='HP'?'오후반차':'O')}
+      d[x]=k==='closed'?'X':k==='sat'?(v==='S'?'O':'X'):(s.half&&hol)?(v==='W'?'O':'X'):(v==='B'?'X':v==='Y'?'연차':v==='HA'?'오전반차':v==='HP'?'오후반차':v==='E'?'경조사':'O')}
     const t=(m.teams&&m.teams[s.sid])||s.team||'';
     return {sid:s.sid,name:normName(s.name),label:s.name,role:s.role,team:s.role==='요양보호사'?(t==='am'?'오전':t==='pm'?'오후':''):s.role,d}});
   return {ym,title:`${M}월`,days:nd,staff,fromWork:true,status:m.status};
@@ -1316,8 +1316,8 @@ function rebuildStaffDocs(){const d={...upStaff};for(const ym in workMon){const 
 function normName(x){return String(x||'').replace(/\(.*?\)/g,'').replace(/\s/g,'')}
 function staffDocFor(date){return staffDocs[date.slice(0,7)]}
 function staffCell(name,date){const d=staffDocFor(date);if(!d)return null;const n=normName(name);const p=(d.staff||[]).find(x=>x.name===n);if(!p)return null;return (p.d||{})[String(+date.slice(8,10))]||''}
-function isOffVal(v){return v==='X'||/연차|^연$/.test(v||'')}
-function offReason(name,date=curDate){const v=staffCell(name,date);if(v==null||!isOffVal(v))return '';return v==='X'?'휴무':'연차'}
+function isOffVal(v){return v==='X'||/연차|^연$|경조사/.test(v||'')}
+function offReason(name,date=curDate){const v=staffCell(name,date);if(v==null||!isOffVal(v))return '';return v==='X'?'휴무':/경조사/.test(v)?'경조사':'연차'}
 // 한 칸에 "문병길/배지현"처럼 여러 명이 적혀 있으면 한 명씩 따로 확인
 const splitNames=n=>String(n||'').split(/\s*[\/,·]\s*/).filter(Boolean);
 function crewHtml(names,forced=[]){return names.map((n,i)=>[n,forced[i]]).filter(x=>x[0]).flatMap(([n,f])=>splitNames(n).map(x=>[x,f])).map(([n,f])=>{const r=f?'':offReason(n);return r?`<b class="need" title="${esc(n)} ${esc(r)}">변경필요</b>`:esc(n)}).join('/')}
@@ -1408,7 +1408,7 @@ function renderStaff(){
   if(curDate.startsWith(staffYm)){
     const off=(D.staff||[]).filter(p=>isOffVal((p.d||{})[String(+curDate.slice(8))]));
     h+=`<div class="upbox" style="padding:10px 14px"><b>${+curDate.slice(5,7)}월 ${+curDate.slice(8)}일(${DOW[wd(curDate)]}) 쉬는 직원</b>
-      <div class="offlist">${off.length?off.map(p=>{const r=staffCarRoles(p.name,curDate);return `<span>${esc(p.name)} · ${(p.d||{})[String(+curDate.slice(8))]==='X'?'휴무':'연차'}${r.length?' → <b>'+esc(r.join(', '))+' 변경필요</b>':''}</span>`}).join(''):'<i class="meta">없음</i>'}</div></div>`;
+      <div class="offlist">${off.length?off.map(p=>{const r=staffCarRoles(p.name,curDate);return `<span>${esc(p.name)} · ${offReason(p.name)}${r.length?' → <b>'+esc(r.join(', '))+' 변경필요</b>':''}</span>`}).join(''):'<i class="meta">없음</i>'}</div></div>`;
   }
   h+=`<div class="stw"><table class="stt"><thead><tr><th class="nm">이름</th><th>직책</th>`;
   for(let d=1;d<=nd;d++){const ds=`${staffYm}-${String(d).padStart(2,'0')}`,w=wd(ds);h+=`<th class="${w===0?'sun':w===6?'sat':''} ${ds===curDate?'today':''}">${d}</th>`}
@@ -1417,7 +1417,7 @@ function renderStaff(){
   h+=`</tr></thead><tbody>`;
   for(const p of D.staff||[]){h+=`<tr><td class="nm">${esc(p.label||p.name)}</td><td class="rl">${esc(p.role||'')}</td>`;
     for(let d=1;d<=nd;d++){const v=(p.d||{})[String(d)]||'',ds=`${staffYm}-${String(d).padStart(2,'0')}`;
-      const cls=v==='X'?'x':/연차|^연$/.test(v)?'yc':/반차/.test(v)?'hc':v==='O'?'o':'';
+      const cls=v==='X'?'x':/연차|^연$|경조사/.test(v)?'yc':/반차/.test(v)?'hc':v==='O'?'o':'';
       h+=`<td class="${cls} ${ds===curDate?'today':''} stc" data-sp="${esc(p.name)}" data-sd="${d}" title="${esc(p.name)} ${d}일 ${v==='X'?'휴무':esc(v)} — 눌러서 수정">${v==='X'?'':esc(v==='연차'?'연차':v)}</td>`}
     h+=`</tr>`}
   return h+`</tbody></table></div><p class="hint">칸을 누르면 <b>출근 / 휴무 / 연차 / 반차 / 비움</b>으로 바로 고칠 수 있습니다. 빨간 사선 = 휴무, 분홍 = 연차(결석), 주황 = 반차(출근으로 봄). 파란 테두리는 송영표에서 보고 있는 날짜입니다.</p>`;
@@ -1425,10 +1425,10 @@ function renderStaff(){
 function openStaffPop(td){
   closePop(); const name=td.dataset.sp, day=td.dataset.sd, D=staffDocs[staffYm]; if(!D) return;
   const ps=(D.staff||[]).find(x=>x.name===name); if(!ps) return; const cur=(ps.d||{})[day]||'';
-  const opts=[['O','출근'],['X','휴무'],['연차','연차'],['오전반차','오전반차'],['오후반차','오후반차'],['','비움']];
+  const opts=[['O','출근'],['X','휴무'],['연차','연차'],['오전반차','오전반차'],['오후반차','오후반차'],['경조사','경조사'],['','비움']];
   const p=document.createElement('div'); p.id='pop'; p.style.width='250px';
   p.innerHTML=`<h4>${esc(ps.label||name)} · ${+staffYm.slice(5)}월 ${day}일(${DOW[wd(`${staffYm}-${String(day).padStart(2,'0')}`)]})</h4>
-    <div class="stopts">${opts.map(([v,l])=>`<button data-sv="${v}" class="sto-${v==='X'?'x':v==='연차'?'y':/반차/.test(v)?'h':v==='O'?'o':'n'} ${cur===v?'on':''}">${l}</button>`).join('')}</div>
+    <div class="stopts">${opts.map(([v,l])=>`<button data-sv="${v}" class="sto-${v==='X'?'x':/연차|경조사/.test(v)?'y':/반차/.test(v)?'h':v==='O'?'o':'n'} ${cur===v?'on':''}">${l}</button>`).join('')}</div>
     <div class="r" style="margin-top:8px"><label style="width:auto">직접 입력</label><input id="stTxt" value="${esc(cur==='X'?'':cur)}" placeholder="예: 오전반차" style="flex:1"><button id="stOk">적용</button></div>
     <p class="hint" style="margin:6px 0 0">휴무·연차로 바꾸면 그날 송영표에 바로 "변경필요"가 반영됩니다.</p>`;
   document.body.appendChild(p);
@@ -1436,9 +1436,9 @@ function openStaffPop(td){
   const setV=v=>{
     if(D.fromWork){const ps2=(D.staff||[]).find(x=>x.name===name), ds=`${staffYm}-${String(day).padStart(2,'0')}`, wm=workMon[staffYm], kk=wkKind(ds,wm), sat=kk==='sat', FV=window.firebase&&firebase.firestore.FieldValue;
       if(!FV||!ps2) return toast('수정하지 못했습니다'); if(kk==='closed') return toast('명절 당일은 센터 휴무입니다');
-      const code=v==='X'?(sat?'':'B'):/연차/.test(v)?(sat?'':'Y'):/오후반차/.test(v)?(sat?'S':'HP'):/반차/.test(v)?(sat?'S':'HA'):v==='O'?(sat?'S':''):'';
+      const code=v==='X'?(sat?'':'B'):/경조사/.test(v)?(sat?'':'E'):/연차/.test(v)?(sat?'':'Y'):/오후반차/.test(v)?(sat?'S':'HP'):/반차/.test(v)?(sat?'S':'HA'):v==='O'?(sat?'S':''):'';
       const lkey=`${ps2.sid}_${ds}`, up={[`cells.${ps2.sid}.${ds}`]:code?code:FV.delete()};
-      if(['Y','HA','HP'].includes(code)) up[`leaves.${lkey}`]={sid:ps2.sid,name:ps2.label||ps2.name,role:ps2.role||'',ds,kind:{Y:'연차',HA:'오전반차',HP:'오후반차'}[code],code,days:code==='Y'?1:.5,reason:'관리자 입력',status:'대기',reqAt:new Date().toISOString(),by:'admin'};
+      if(['Y','HA','HP','E'].includes(code)) up[`leaves.${lkey}`]={sid:ps2.sid,name:ps2.label||ps2.name,role:ps2.role||'',ds,kind:{Y:'연차',HA:'오전반차',HP:'오후반차',E:'경조사휴가'}[code],code,days:(code==='Y'||code==='E')?1:.5,...(code==='E'?{evType:'기타'}:{}),reason:'관리자 입력',status:'대기',reqAt:new Date().toISOString(),by:'admin'};
       else if(wm&&wm.leaves&&wm.leaves[lkey]) up[`leaves.${lkey}`]=FV.delete();
       db.doc('work/'+staffYm).update(up).then(()=>toast(`${name} ${day}일 → ${v==='X'?'휴무':v||'비움'} (근무관리에도 저장)`)).catch(()=>toast('저장 실패'));
       closePop(); return}
