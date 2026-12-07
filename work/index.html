@@ -215,7 +215,7 @@ async function boot(em){
   try{await autoOpen()}catch(e){console.warn('autoOpen',e)}
   clearInterval(boot.t); boot.t=setInterval(()=>autoOpen().catch(e=>console.warn(e)),60000);
   unsub.push(D.staff().onSnapshot(s=>{STAFF=(s.data()||{}).staff||[];render()}));
-  unsub.push(D.months().onSnapshot(q=>{ALLM={};q.docs.forEach(d=>ALLM[d.id]=d.data());render()},e=>console.warn(e)));
+  unsub.push(D.months().onSnapshot(q=>{ALLM={};q.docs.forEach(d=>ALLM[d.id]=d.data());render();migrateRot()},e=>console.warn(e)));
   if(IS_ADMIN){
     $('ttl').textContent='근무관리 · 관리자'; $('who').textContent='관리자'; $('pwBtn').classList.add('hide');
     const s=await D.staff().get(); if(!s.exists) await D.staff().set({staff:await seedStaff()});
@@ -248,10 +248,17 @@ async function autoOpen(){
     const ref=D.mon(ym), snap=await tx.get(ref), m=snap.exists?snap.data():null;
     if(m&&(m.autoOpened||m.status!=='준비'))return;
     if(!m){const pv=(await tx.get(D.mon(prevYm))).data();
-      tx.set(ref,{status:'신청중',autoOpened:new Date().toISOString(),cells:rotationCells(ym,null),submitted:{},teams:(pv&&pv.teams)||defaultTeams(),holidays:holOf(ym,null),cookExtra:(pv&&pv.cookExtra)??2,createdAt:new Date().toISOString()})}
+      tx.set(ref,{status:'신청중',autoOpened:new Date().toISOString(),cells:rotationCells(ym,null),rotVer:ROT_VER,submitted:{},teams:(pv&&pv.teams)||defaultTeams(),holidays:holOf(ym,null),cookExtra:(pv&&pv.cookExtra)??2,createdAt:new Date().toISOString()})}
     else tx.update(ref,{status:'신청중',autoOpened:new Date().toISOString()});
   });
 }
+// 토요일 팀 구성이 바뀌면(ROT_VER 올림) 이미 만든 달의 토요근무 칸을 새 팀으로 다시 넣음 (확정된 달은 그대로)
+const ROT_VER=2;
+async function migrateRot(){if(migrateRot.busy||!STAFF.length)return;migrateRot.busy=true;
+  try{for(const ym in ALLM){const m=ALLM[ym];if(!m||(m.rotVer||1)>=ROT_VER||m.status==='확정')continue;
+    await fs.runTransaction(async tx=>{const r=D.mon(ym),cur=(await tx.get(r)).data();if(!cur||(cur.rotVer||1)>=ROT_VER||cur.status==='확정')return;
+      tx.update(r,{cells:rotationCells(ym,cur),rotVer:ROT_VER})})}}
+  catch(e){console.warn('migrateRot',e)} migrateRot.busy=false}
 function watchMonth(){if(watchMonth.u)watchMonth.u();watchMonth.u=D.mon(curYm).onSnapshot(s=>{MON=s.exists?s.data():null;render()})}
 async function seedStaff(){const out=[];for(const [name,role,sex] of SEED){out.push({sid:await keyOf(name),name,role,sex,team:'',active:true,ver:0})}return out}
 function meStaff(){return STAFF.find(s=>s.sid===(ME&&ME.key))}
@@ -767,7 +774,7 @@ function renderMonth(){
 }
 function bindMonth(){
   bindMonthBar();
-  const save=async patch=>{if(!MON){await D.mon(curYm).set({status:'준비',cells:rotationCells(curYm,null),submitted:{},teams:defaultTeams(),holidays:[...holidays(null)],cookExtra:2,createdAt:new Date().toISOString(),...patch})}else await D.mon(curYm).update(patch)};
+  const save=async patch=>{if(!MON){await D.mon(curYm).set({status:'준비',cells:rotationCells(curYm,null),rotVer:ROT_VER,submitted:{},teams:defaultTeams(),holidays:[...holidays(null)],cookExtra:2,createdAt:new Date().toISOString(),...patch})}else await D.mon(curYm).update(patch)};
   $('hol').onchange=e=>save({holidays:e.target.value.split(/[,\s]+/).map(x=>x.trim()).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))});
   $('cx').onchange=e=>save({cookExtra:+e.target.value||0});
   document.querySelectorAll('[data-team] button').forEach(b=>b.onclick=()=>save({[`teams.${b.parentNode.dataset.team}`]:b.dataset.v}));
