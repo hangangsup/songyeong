@@ -189,8 +189,10 @@ const fbPw=pw=>`hs${pw}!sup`; // Firebase는 6자 이상이 필요해 앞뒤에 
 function catOf(s){if(s.role==='요양보호사')return s.sex==='남'?'careM':'careF';if(['간호조무사','물리치료사'].includes(s.role))return 'nurse';if(s.role==='조리원')return 'cook';if(s.role==='운전원')return 'driver';return 'admin'}
 
 // =============== Firebase ===============
-firebase.initializeApp(window.FIREBASE_CONFIG);
-const auth=firebase.auth(), fs=firebase.firestore();
+// 근무관리는 송영표와 로그인을 따로 씀(같은 주소 forestdaycare.co.kr에서 직원 로그인이 송영표 관리자 로그인을 덮지 않게).
+// 송영표 안의 「근무관리」 탭(embed)일 때만 송영표 관리자 로그인을 그대로 이어 씀.
+const FAPP=EMBED?firebase.initializeApp(window.FIREBASE_CONFIG):firebase.initializeApp(window.FIREBASE_CONFIG,'work');
+const auth=FAPP.auth(), fs=FAPP.firestore();
 auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 const D={staff:()=>fs.doc('workstaff/list'),pub:()=>fs.doc('workpub/'+CENTER_KEY),mon:ym=>fs.doc('work/'+ym),me:sid=>fs.doc('workme/'+sid),months:()=>fs.collection('work')};
 

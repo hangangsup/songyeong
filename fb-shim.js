@@ -13,9 +13,11 @@
   const fs = firebase.firestore();
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 
+  function centerOf(u) { const id = ((u && u.email) || '').split('@')[0]; return (window.CENTERS || {})[id] || null; }
   let readyRes; const ready = new Promise(r => (readyRes = r));
   let firstRes; const first = new Promise(r => (firstRes = r));
-  auth.onAuthStateChanged(u => { firstRes(!!u); if (u) readyRes(); });
+  // 송영표 관리자(지점) 아이디가 아닌 로그인(예: 예전 근무관리 직원 로그인)은 로그인 안 된 것으로 보고 로그인 화면을 보여 줌
+  auth.onAuthStateChanged(u => { const ok = !!u && !!centerOf(u); firstRes(ok); if (ok) readyRes(); });
 
   const toEmail = id => (id.includes('@') ? id : id + '@' + (window.LOGIN_EMAIL_DOMAIN || 'hangangsup.app'));
   window.SDC = {
@@ -36,7 +38,7 @@
   };
 
   // 로그인한 아이디로 지점을 정하고, 그 지점 저장공간(prefix) 안에서만 읽고 씀
-  const centerOf = u => { const id = ((u && u.email) || '').split('@')[0]; return (window.CENTERS || {})[id] || null; };
+
   const pre = () => ((window.CENTER || {}).prefix || '');
   const dbApi = { doc: p => fs.doc(pre() + p), collection: p => fs.collection(pre() + p) };
   window.claude = {
