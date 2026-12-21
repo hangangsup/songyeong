@@ -754,6 +754,10 @@ function printMonthSheet(){
   const done=()=>{document.body.classList.remove('printing');st.remove();window.removeEventListener('afterprint',done)};
   window.addEventListener('afterprint',done); setTimeout(()=>{window.print();setTimeout(done,500)},80);
 }
+// 브라우저 메뉴·Ctrl+P로 인쇄해도 통합 근무표 화면이면 A4 가로 근무표 양식으로 나오게
+window.addEventListener('beforeprint',()=>{if(document.body.classList.contains('printing')||!IS_ADMIN||tab!=='grid'||!MON)return;
+  $('printArea').innerHTML=monthSheetHtml();const st=document.createElement('style');st.id='mpst';st.textContent='@page{size:A4 landscape;margin:6mm}';document.head.appendChild(st);document.body.classList.add('printing','autoprint')});
+window.addEventListener('afterprint',()=>{if(!document.body.classList.contains('autoprint'))return;document.body.classList.remove('printing','autoprint');const st=$('mpst');if(st)st.remove()});
 async function saveMonthSheet(kind,btn){
   try{if(btn)btn.disabled=true;
     if(!window.html2canvas)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
