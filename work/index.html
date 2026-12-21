@@ -124,7 +124,25 @@ html.embed nav.tabs button{color:var(--ink)}html.embed nav.tabs button.on{backgr
 .lform .who{margin:auto 0 0 auto;font-size:15px;line-height:2.3}.lform .who b{display:inline-block;width:56px}
 .stamp{display:inline-flex;align-items:center;justify-content:center;width:58px;height:58px;border:2.5px solid #d22;border-radius:50%;color:#d22;font-weight:800;font-size:13px;line-height:1.15;transform:rotate(-8deg)}
 #printArea{display:none}
-@media print{body.printing #app,body.printing #login,body.printing #toast{display:none!important} body.printing #printArea{display:block} body.printing .lform{page-break-after:always;width:100%;height:auto;min-height:270mm;padding:8mm 10mm}}
+/* 월 근무표 A4 가로 출력용 */
+.msheet{width:1123px;height:794px;box-sizing:border-box;padding:26px 28px 20px;background:#fff;color:#1c2321;font-family:'Noto Sans KR',sans-serif;display:flex;flex-direction:column}
+.msheet .mh{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:3px solid #1f6b4f;padding-bottom:8px;margin-bottom:8px}
+.msheet .mh h2{margin:0;font-size:24px;letter-spacing:1px;color:#1f3b2f}.msheet .mh .sub{font-size:11.5px;color:#55605b;margin-top:3px}
+.msheet .sg{border-collapse:collapse}.msheet .sg th,.msheet .sg td{border:1px solid #9aa59f;text-align:center;font-size:10px;padding:0;height:22px;width:58px}
+.msheet .sg th{background:#eef2ef;font-weight:600;height:18px;letter-spacing:3px}.msheet .sg td{height:44px}
+.msheet table.mt{width:100%;border-collapse:collapse;table-layout:fixed}
+.msheet .mt th,.msheet .mt td{border:1px solid #cfd6d2;text-align:center;font-size:9.5px;padding:0;height:19px;line-height:18px;overflow:hidden;white-space:nowrap}
+.msheet .mt thead th{background:#f1f4f2;font-weight:700;color:#33403a}.msheet .mt thead th.su{color:#d33}.msheet .mt thead th.sa{color:#2a62c9}.msheet .mt thead th.ho{color:#d33;background:#fdeeee}
+.msheet .mt td.nm{text-align:left;padding-left:5px;font-weight:700;font-size:10px}.msheet .mt td.rl{font-size:8.5px;color:#66706b}
+.msheet .mt tr.gr td{background:#1f6b4f;color:#fff;font-weight:700;text-align:left;padding-left:6px;font-size:9.5px;height:15px;line-height:15px}
+.msheet .mt td.k-b{background:#ffe1e1;color:#c62828;font-weight:800}.msheet .mt td.k-y{background:#ffe9c7;color:#b35c00;font-weight:800}.msheet .mt td.k-h{background:#fff5df;color:#b37400;font-weight:700;font-size:8.5px}
+.msheet .mt td.k-s{background:#dde8fb;color:#1d4fb0;font-weight:800}.msheet .mt td.k-o{background:#f3f3f3;color:#bbb}.msheet .mt td.k-c{background:#ececec;color:#999}.msheet .mt td.k-w{color:#7d8a84}
+.msheet .mt td.sm{font-weight:700;background:#fafbfa}.msheet .mt td.bad{color:#d33}
+.msheet .mt tfoot td{background:#f6f8f7;font-weight:700;color:#55605b}
+.msheet .mf{display:flex;gap:18px;margin-top:auto;padding-top:8px;font-size:9.5px;color:#4a5550;align-items:flex-start}
+.msheet .lg span{display:inline-flex;align-items:center;gap:3px;margin-right:9px}.msheet .lg i{display:inline-block;width:14px;height:11px;border:1px solid #cfd6d2;font-style:normal;font-size:8px;line-height:11px;text-align:center;font-weight:800}
+
+@media print{body.printing #app,body.printing #login,body.printing #toast{display:none!important} body.printing #printArea{display:block} body.printing .msheet{width:100%;height:auto;min-height:0;padding:0}body.printing .lform{page-break-after:always;width:100%;height:auto;min-height:270mm;padding:8mm 10mm}}
 @media print{@page{size:A4 landscape;margin:6mm} header,.noprint,#toast{display:none!important} body{background:#fff} .gw{max-height:none;overflow:visible;border:0} .gt{font-size:8.5px} .gt th,.gt td{min-width:0;height:18px} main{padding:0}}
 </style>
 </head>
@@ -704,6 +722,50 @@ function dayWarn(ds,m){const k=kindOf(ds,m),o=dayStat(ds,m),out=[];if(k==='sun'|
   if(k==='sat'){if(o.adminIn<1)out.push('행정 출근 없음');if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
   const cc=careBCap(ds,m);if(o.am>cc)out.push(`오전 요양 휴무 ${o.am}명`);if(o.pm>cc)out.push(`오후 요양 휴무 ${o.pm}명`);if(o.careY>1)out.push(`요양 연차 ${o.careY}명`);
   if(o.adminB>1)out.push(`행정 휴무 ${o.adminB}명`);if(o.adminY>1)out.push(`행정 연차 ${o.adminY}명`);if(o.adminIn<2)out.push(`행정 출근 ${o.adminIn}명`);if(o.cookIn<1)out.push('조리 출근 없음');if(o.nurseIn<1)out.push('간호 출근 없음');return out}
+// ---------- 월 근무표 A4 가로 1장 (인쇄·PDF·이미지) ----------
+function monthSheetHtml(){
+  const info=monthInfo(MON),nd=info.nd,y=curYm.slice(0,4),mo=+curYm.slice(5);
+  const days=[...Array(nd)].map((_,i)=>{const ds=dstr(curYm,i+1),w=wd(ds),k=kindOf(ds,MON);return {d:i+1,ds,w,k,hol:info.hol.has(ds)}});
+  const hc=x=>x.k==='closed'||x.hol?'ho':x.w===0?'su':x.k==='sat'?'sa':'';
+  let h=`<div class="msheet"><div class="mh"><div><h2>${y}년 ${mo}월 근무표</h2><div class="sub">${CENTER_NAME} · 기준 근무 ${info.base}일 · ${MON.status||''} · 출력 ${ymdOf(new Date()).replace(/-/g,'.')}</div></div>
+    <table class="sg"><tr><th rowspan="2" style="width:22px;letter-spacing:0">결<br>재</th><th>담 당</th><th>${APPROVER_TITLE.split('').join(' ')}</th></tr><tr><td></td><td></td></tr></table></div>
+   <table class="mt"><colgroup><col style="width:58px"><col style="width:34px">${days.map(()=>'<col>').join('')}<col style="width:26px"><col style="width:26px"><col style="width:26px"><col style="width:26px"><col style="width:26px"></colgroup>
+   <thead><tr><th rowspan="2">이름</th><th rowspan="2">직종</th>${days.map(x=>`<th class="${hc(x)}">${x.d}</th>`).join('')}<th rowspan="2">기준</th><th rowspan="2">출근</th><th rowspan="2">휴무</th><th rowspan="2">연차</th><th rowspan="2">토</th></tr>
+   <tr>${days.map(x=>`<th class="${hc(x)}">${x.k==='closed'?'명':x.k==='sat'?(x.w===6?'토':'명')+satTeamOf(x.ds,MON)[0]:DOW[x.w]}</th>`).join('')}</tr></thead><tbody>`;
+  for(const gk of GROUP_ORDER){const ss=activeStaff().filter(s=>rowGroup(s,MON)===gk).sort((a,b)=>a.name.localeCompare(b.name));if(!ss.length)continue;
+    h+=`<tr class="gr"><td colspan="${nd+7}">${GROUP_LABEL[gk]} (${ss.length}명)</td></tr>`;
+    for(const s of ss){const cs=cellsOf(s.sid,MON),c=countFor(s,MON,info),base=baseFor(s,info,MON);
+      h+=`<tr><td class="nm">${esc(s.name)}${isHalf(s)?'<span style="font-size:7.5px;color:#1f6b4f"> 하프</span>':''}</td><td class="rl">${esc((s.role||'').replace('요양보호사','요양').replace('사회복지사','사복').slice(0,3))}</td>`;
+      for(const x of days){const v=cs[x.ds]||'';let k,t;
+        if(x.k==='sun'){k='o';t=''}else if(x.k==='closed'){k='c';t=''}else if(x.k==='sat'){k=v==='S'?'s':'o';t=v==='S'?'출':''}
+        else if(isHalf(s)&&x.hol){k=v==='W'?'w':'o';t=v==='W'?'출':'휴'}
+        else if(v==='B'){k='b';t='휴'}else if(v==='Y'){k='y';t='연'}else if(v==='E'){k='y';t='경'}else if(v==='HA'){k='h';t='오반'}else if(v==='HP'){k='h';t='후반'}else{k='w';t='출'}
+        h+=`<td class="k-${k}">${t}</td>`}
+      h+=`<td class="sm">${base}</td><td class="sm ${c.work!==base?'bad':''}">${c.work}</td><td class="sm">${c.off||''}</td><td class="sm">${(c.ann+c.halfDay/2+(c.ev||0))||''}</td><td class="sm">${c.sat||''}</td></tr>`}}
+  h+=`</tbody><tfoot><tr><td colspan="2">쉬는 인원</td>${days.map(x=>{if(x.k==='sun'||x.k==='closed')return '<td></td>';const n=activeStaff().filter(s=>isAbsent(s,x.ds,MON)).length;return `<td>${x.k==='sat'?'':n||''}</td>`}).join('')}<td colspan="5"></td></tr></tfoot></table>
+   <div class="mf"><div class="lg"><span><i style="color:#7d8a84">출</i>출근</span><span><i style="background:#ffe1e1;color:#c62828">휴</i>휴무</span><span><i style="background:#ffe9c7;color:#b35c00">연</i>연차·경조사</span><span><i style="background:#fff5df;color:#b37400">반</i>오전/오후 반차</span><span><i style="background:#dde8fb;color:#1d4fb0">출</i>토요·명절 전후 근무</span><span><i style="background:#f3f3f3"></i>쉬는 날</span><span><i style="background:#fdeeee;color:#d33">7</i>공휴일</span></div>
+    <div style="margin-left:auto;text-align:right;line-height:1.5">${SAT_ROT.map(([L,n])=>`<b>${L}팀</b> ${n.join('·')}`).join(' &nbsp; ')}</div></div></div>`;
+  return h;
+}
+function printMonthSheet(){
+  $('printArea').innerHTML=monthSheetHtml();
+  const st=document.createElement('style');st.textContent='@page{size:A4 landscape;margin:6mm}';document.head.appendChild(st);
+  document.body.classList.add('printing');
+  const done=()=>{document.body.classList.remove('printing');st.remove();window.removeEventListener('afterprint',done)};
+  window.addEventListener('afterprint',done); setTimeout(()=>{window.print();setTimeout(done,500)},80);
+}
+async function saveMonthSheet(kind,btn){
+  try{if(btn)btn.disabled=true;
+    if(!window.html2canvas)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if(kind==='pdf'&&!window.jspdf)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const box=document.createElement('div');box.style.cssText='position:fixed;left:-20000px;top:0';box.innerHTML=monthSheetHtml();document.body.appendChild(box);
+    const cv=await html2canvas(box.firstChild,{scale:2.5,backgroundColor:'#fff'});box.remove();
+    const name=`근무표_${curYm}`;
+    if(kind==='pdf'){const pdf=new jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});pdf.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',0,0,297,210);pdf.save(name+'.pdf')}
+    else{const a=document.createElement('a');a.href=cv.toDataURL('image/jpeg',.95);a.download=name+'.jpg';document.body.appendChild(a);a.click();a.remove()}
+  }catch(e){console.error(e);toast('파일을 만들지 못했습니다. 「A4 가로 인쇄」에서 PDF로 저장해 주세요')}
+  if(btn)btn.disabled=false;
+}
 function gridTable(admin){
   const info=monthInfo(MON); const cols=info.nd+9;
   let h=`<div class="gw"><table class="gt"><thead><tr><th class="nm">이름</th><th>직종</th>`;
@@ -739,7 +801,7 @@ function renderGrid(){
   const info=monthInfo(MON), sub=activeStaff().filter(s=>countFor(s,MON,info).work===baseFor(s,info,MON)).length, w=warnings();
   let h=monthBar(true)+`<div class="noprint">${trialBanner(curYm)}</div>`+`<div class="kpis noprint"><div class="kpi"><b>${sub}/${activeStaff().length}</b><span>휴무 다 고른 직원</span></div><div class="kpi"><b>${info.base}일</b><span>기준 근무 (조리원 +${MON.cookExtra??2})</span></div><div class="kpi ${w.length?'bad':'ok'}"><b>${w.length}</b><span>확인할 항목</span></div></div>
   <div class="row noprint" style="margin-bottom:10px"><span class="hint">칸을 누르면 바뀝니다: 평일 출→휴→연→오전반차→오후반차→경조사→출 / 토요일·명절 전후 -↔출 · 점선 = 결재 대기 (관리자는 제한 없이 고칠 수 있음). 맨 아래 「!」는 기준 위반, 숫자는 쉬는 사람 수(마우스를 올리면 이름)</span>
-   <span style="margin-left:auto"></span><button id="xls">엑셀 저장</button><button id="prt">A4 출력</button>
+   <span style="margin-left:auto"></span><button id="xls">엑셀 저장</button><button id="prt">🖨 A4 가로 인쇄</button><button id="mpdf">PDF 저장</button><button id="mjpg">이미지 저장</button>
    ${MON.status!=='확정'?'<button class="p" id="confirm">근무표 확정 · 송영표 반영</button>':'<button id="reconfirm">송영표에 다시 반영</button><button id="unconfirm">확정 풀기</button>'}</div>
   <h2 style="margin:4px 0 8px;font-size:17px">${curYm.slice(0,4)}년 ${+curYm.slice(5)}월 근무표 · ${CENTER_NAME}</h2>${gridTable(true)}`;
   if(w.length) h+=`<div class="card noprint" style="margin-top:12px"><h3>확인할 항목 ${w.length}개</h3><ul class="warns">${w.slice(0,80).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
@@ -754,7 +816,8 @@ function bindGrid(){
     if(isLeave(nv)) up[`leaves.${key}`]=L&&L.status==='승인'&&L.code===nv?L:{...leaveRec(st,ds,nv,(L&&L.reason)||'관리자 입력','admin')};
     else if(L) up[`leaves.${key}`]=DEL;
     await D.mon(curYm).update(up)});
-  $('prt').onclick=()=>window.print();
+  $('prt').onclick=printMonthSheet;
+  $('mpdf').onclick=e=>saveMonthSheet('pdf',e.target); $('mjpg').onclick=e=>saveMonthSheet('jpg',e.target);
   $('xls').onclick=exportXlsx;
   const c=$('confirm'); if(c) c.onclick=async()=>{const w=warnings();if(w.length&&!confirm(`확인할 항목이 ${w.length}개 있습니다. 그래도 확정할까요?`))return;await pushToSongyeong();await D.mon(curYm).update({status:'확정',confirmedAt:new Date().toISOString()});toast('근무표를 확정하고 송영표 직원출근표에 반영했습니다')};
   const r=$('reconfirm'); if(r) r.onclick=async()=>{await pushToSongyeong();toast('송영표 직원출근표에 다시 반영했습니다')};
